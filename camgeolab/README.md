@@ -20,6 +20,8 @@ CamGeoLab uses Extension ID `camgeolab`. Disable the old GeoCalib VFX or single-
 
 Open **Movie Clip Editor → Toolbar (T) → CamGeoLab**.
 
+The clip-based calibration workflow reads a **MovieClip**, including a still image loaded as a MovieClip, so estimated distortion can be applied to the tracking lens and clip display. It does not use Scene Reconstruction's Image / Movie Clip input selector.
+
 Calibration can estimate camera parameters from one still image or frame; multiple samples and a shared lens are optional. The estimated focal length, distortion, and pitch/roll may differ from the true values. Check the result against your footage and adjust it where necessary.
 
 Switch **Shared Lens** according to the footage:
@@ -29,7 +31,7 @@ Switch **Shared Lens** according to the footage:
 
 Shared Lens is available for consistent lens settings; zoom footage remains supported through independent estimation. Both modes use AI estimates and do not guarantee correct values.
 
-1. Load a clip or choose **Image Folder** for independent images. Select automatic samples, the current frame, or a manual frame list/range.
+1. Load a still image, sequence, or movie as a **MovieClip in the Movie Clip Editor**. Select automatic samples, the current frame, or a manual frame list/range.
 2. Choose a camera model and optional known focal length or pitch/roll. Configure application and export options before running.
 3. If the environment is missing, use **Setup / Download Models** above Run. This prepares the calibration environment and model weights first.
 4. Press **Run / Recalculate**. It validates the environment, reuses compatible image/neural caches, and solves with the current settings.

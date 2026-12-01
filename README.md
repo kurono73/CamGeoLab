@@ -26,14 +26,35 @@ Use the release ZIP for installation. GitHub's automatic **Source code (zip)** a
 
 ## Main features
 
-- **Calibration:** works from a single still image or frame. Switch **Shared Lens on** for multiple frames captured with the same lens settings to reduce variation in lens estimates, or **off** to estimate each frame independently for zoom shots and changing focal lengths. Pinhole, Simple Radial (default), Radial, and Simple Divisional models; known values, native Blender presets, JSON/CSV export and JSON import. Focal length, distortion, and orientation are AI estimates and may differ from the actual camera; review and adjust the results as needed.
+### Calibration
+
+Estimate focal length, lens distortion, and pitch/roll with GeoCalib, starting from a single still image or video frame.
+
+- **Input:** a **MovieClip in the Movie Clip Editor**. Load still images as MovieClips too, so estimated distortion can be applied to Blender's clip lens and used for undistorted display. The Image / Movie Clip selector belongs to Scene Reconstruction.
+- **Camera models:** Pinhole, Simple Radial (default), Radial, and Simple Divisional.
+- **Fixed lens settings:** enable **Shared Lens** to process multiple frames captured with the same lens settings and reduce variation in lens estimates.
+- **Zoom and changing focal lengths:** disable Shared Lens to estimate each selected frame independently.
+- **Controls and results:** known values, native Blender presets, JSON/CSV export, and JSON import.
+
+Camera parameters are AI estimates and may differ from the actual camera. Review and adjust the results as needed.
+
+### Scene Reconstruction
+
+Quickly create approximate scene geometry for blocking and projection from estimated depth. Start from one image/frame and a scene camera, or combine multiple views with a tracked camera.
+
 - **Inputs:** native **Image / Movie Clip** datablocks, still images, numbered sequences, and movies; start frame and offset support; camera background import.
-- **Scene Reconstruction:** creates a mesh, a point cloud, or both from a single image/frame or multiple views. **DA3-BASE** is the default, with optional MoGe-2 and external Z-depth input. MovieClip inputs support lens distortion correction using the clip's tracking settings. Depth-based reconstruction is intended for fast, approximate scene geometry for blocking and projection; accuracy and fine detail are limited by estimated depth and camera alignment. AI predictions may produce incorrect shapes, missing regions, or overlapping surfaces.
+- **Clip distortion correction:** MovieClip inputs use supported lens distortion settings from the clip's tracking camera for rectification. Image inputs are assumed to be already undistorted.
+- **Depth sources:** **DA3-BASE** by default, optional MoGe-2 for single images, or external Z-depth. Generate a mesh, a colored point cloud, or both.
 - **Multi-view fusion:** evaluated camera poses, image correspondence depth refinement, optional motion checks and exclusion masks, and hidden surface removal. Choose **Volume Fusion** or **Depth Grid (Fast)**.
-- **Simple defaults:** five automatic samples, Balanced quality, fused background, Volume Fusion, image refinement, and hidden surface removal. An optional **Include Start / End** checkbox preserves the sampling range endpoints.
-- **Scene outputs:** editable Blender mesh data, UVs, materials, and point attributes. Generated meshes receive an optional, unapplied **Decimate / Collapse / 0.5** modifier by default. Point size remains editable in the point display modifier.
-- **Iteration:** compatible depth and geometry caches, automatic cache size updates, scoped cache clearing, total processing time, and detailed logs.
-- **English/Japanese UI:** follows Blender's interface and tooltip translation preferences.
+- **Simple defaults:** five automatic samples, Balanced quality, fused background, Volume Fusion, image refinement, and hidden surface removal. Optional **Include Start / End** preserves the sampling range endpoints.
+- **Scene outputs:** editable meshes, UVs, materials, and point attributes. Meshes receive an optional, unapplied **Decimate / Collapse / 0.5** modifier by default. Point size remains editable in the point display modifier.
+
+This depth-based workflow prioritizes fast creation of approximate geometry. Accuracy and fine detail are limited by estimated depth and camera alignment. AI predictions may produce incorrect shapes, missing regions, or overlapping surfaces.
+
+### Shared tools
+
+- Compatible processing caches, automatic cache size updates, scoped cache clearing, total processing time, and detailed logs.
+- English/Japanese UI following Blender's interface and tooltip translation preferences.
 
 ## Requirements and tested scope
 
