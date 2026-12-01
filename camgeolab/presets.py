@@ -21,6 +21,21 @@ class CAMGEOLAB_MT_presets(Menu):
     draw = Menu.draw_preset
 
 
+class CAMGEOLAB_PT_presets(Panel):
+    bl_label='Workflow Presets'
+    bl_space_type='CLIP_EDITOR'
+    bl_region_type='HEADER'
+    preset_subdir=CAMGEOLAB_MT_presets.preset_subdir
+    preset_operator='script.execute_preset'
+    preset_add_operator='camgeolab.preset_add'
+    path_menu=Menu.path_menu
+
+    def draw(self,context):
+        self.layout.emboss='PULLDOWN_MENU'
+        self.layout.operator_context='EXEC_DEFAULT'
+        Menu.draw_preset(self,context)
+
+
 class CAMGEOLAB_OT_preset_add(AddPresetBase, Operator):
     bl_idname = 'camgeolab.preset_add'
     bl_label = 'Add Workflow Preset'
@@ -32,7 +47,7 @@ class CAMGEOLAB_OT_preset_add(AddPresetBase, Operator):
 
     @classmethod
     def description(cls, context, properties):
-        message = 'Remove the active workflow preset' if properties.remove_active else cls.bl_description
+        message = 'Remove the active workflow preset' if properties.remove_active or properties.remove_name else cls.bl_description
         return bpy.app.translations.pgettext_tip(message)
 
 
@@ -81,7 +96,7 @@ SCENE_VALUES = ('depth_method','lens_source','max_edge','resolution','da3_resolu
     'frame_mode','frame_range_mode','frame_count','frame_quality','include_endpoints','mesh_source',
     'output_kind','point_step','point_size','mesh_method','volume_resolution','volume_triangles','image_refine','visibility_cleanup','grid_cleanup',
     'fusion_resolution','fusion_keep_borders','fusion_tolerance','fusion_min_views','fusion_reject',
-    'fusion_motion','fusion_motion_pixels','fusion_confidence','fusion_mask_sequence','fusion_mask_invert','fusion_mask_margin',
+    'fusion_motion','fusion_motion_pixels','fusion_confidence','fusion_mask_source','fusion_mask_invert','fusion_mask_margin',
     'da3_track_refine','reuse','step','hide_previous_results','scale','track_refine','track_alignment','track_strength',
     'track_max_error','track_min_angle','edge_limit','mask_threshold','invert_mask',
     'pack_texture','auto_project','add_decimate')
@@ -124,12 +139,5 @@ class CAMGEOLAB_OT_scene_preset_add(AddPresetBase,Operator):
         return bpy.app.translations.pgettext_tip(message)
 
 
-CLASSES = (CAMGEOLAB_MT_presets, CAMGEOLAB_OT_preset_add,CAMGEOLAB_MT_scene_presets,
+CLASSES = (CAMGEOLAB_MT_presets, CAMGEOLAB_PT_presets, CAMGEOLAB_OT_preset_add,CAMGEOLAB_MT_scene_presets,
            CAMGEOLAB_PT_scene_presets,CAMGEOLAB_OT_scene_preset_add)
-
-
-def draw(layout):
-    row = layout.row(align=True)
-    row.menu('CAMGEOLAB_MT_presets', text=CAMGEOLAB_MT_presets.bl_label)
-    row.operator('camgeolab.preset_add', text='', icon='ADD')
-    row.operator('camgeolab.preset_add', text='', icon='REMOVE').remove_active = True

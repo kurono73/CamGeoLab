@@ -77,7 +77,13 @@ def run(job,status,prepare):
     ratio=min(1,settings['resolution']/max(oh,ow))
     w,h=round(ow*ratio),round(oh*ratio)
     images=[]
-    masks=mask_signature(settings['mask_pattern'],base['views'],settings['mask_sequence'])
+    native='mask_input' in settings
+    masks=job['masks'] if native else mask_signature(settings['mask_pattern'],base['views'],settings['mask_sequence'])
+    if native:
+        for item in masks:
+            path=Path(item['file'][0]);stamp=path.stat()
+            if item['file']!=[str(path),stamp.st_size,stamp.st_mtime_ns]:
+                raise ValueError('Exclusion masks changed; run fusion again')
     if masks != job['masks']:
         raise ValueError('Exclusion masks changed; run fusion again')
     resized,good,trust=[],[],[]
@@ -98,7 +104,11 @@ def run(job,status,prepare):
             v &= np.isfinite(c)
             if v.any():strong = c>=np.percentile(c[v],settings['confidence'])
         if masks:
-            raw=cv2.imdecode(np.fromfile(masks[i][0],np.uint8),cv2.IMREAD_UNCHANGED)
+            if native:
+                try:from .scene_worker import read_source
+                except ImportError:from scene_worker import read_source
+                raw=read_source(masks[i])
+            else:raw=cv2.imdecode(np.fromfile(masks[i][0],np.uint8),cv2.IMREAD_UNCHANGED)
             if raw is None or raw.shape[:2]!=(view['source']['height'],view['source']['width']):
                 raise ValueError('Exclusion masks must match the original clip dimensions')
             channel=raw[...,2] if raw.ndim==3 else raw
@@ -108,7 +118,8 @@ def run(job,status,prepare):
             fx,fy,cx,cy=view['intrinsics']
             ideal=np.stack(((xx+.5)*view['source']['width']/w+cx-view['source']['width']/2,
                             (yy+.5)*view['source']['height']/h+cy-view['source']['height']/2),-1)
-            distorted=raw_pixels(ideal,view['lens'])-.5
+            lens=masks[i]['lens'] if native else view['lens']
+            distorted=(raw_pixels(ideal,lens) if lens else ideal)-.5
             binary=channel>threshold
             if settings['mask_invert']:binary=~binary
             excluded=cv2.remap(binary.astype('uint8'),np.nan_to_num(distorted[...,0],nan=-1).astype('float32'),

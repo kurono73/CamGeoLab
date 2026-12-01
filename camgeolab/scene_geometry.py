@@ -7,6 +7,10 @@ except ImportError:
 
 
 def raw_pixels(pixels, lens):
+    if lens.get('backend')=='BLENDER_NATIVE':
+        try:from .scene_native_lens import raw_pixels as native_pixels
+        except ImportError:from scene_native_lens import raw_pixels as native_pixels
+        return native_pixels(pixels,lens)
     pixels = np.asarray(pixels, dtype=float)
     c, f = np.array(lens['c']), np.array(lens['f'])
     model, k = lens['model'], lens['k']

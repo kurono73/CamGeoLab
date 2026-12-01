@@ -17,7 +17,7 @@ Both workflows support a single still image or one frame of footage. A tracked c
 
 ## Download and install
 
-1. Download **[camgeolab-0.8.0.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.0/camgeolab-0.8.0.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).
+1. Download **[camgeolab-0.8.1.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.1/camgeolab-0.8.1.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).
 2. In Blender, open **Preferences → Get Extensions → Install from Disk**, then select the ZIP.
 3. Enable **Allow Online Access** for the initial setup. Select the desired workflow and settings, then use the installation button shown above Run.
 4. After package setup completes, use **Run** to process your input. Depth model weights are downloaded on the first depth estimation.
@@ -32,6 +32,7 @@ Estimate focal length, lens distortion, and pitch/roll with GeoCalib, starting f
 
 - **Input:** a **MovieClip in the Movie Clip Editor**. Load still images as MovieClips too, so estimated distortion can be applied to Blender's clip lens and used for undistorted display. The Image / Movie Clip selector belongs to Scene Reconstruction.
 - **Camera models:** Pinhole, Simple Radial (default), Radial, and Simple Divisional.
+- **Optical center:** fixed at the image center; GeoCalib cannot estimate or compensate for its offset. Applying a calibration result resets the Clip principal point and scene camera shift to 0, including Pinhole.
 - **Fixed lens settings:** enable **Shared Lens** to process multiple frames captured with the same lens settings and reduce variation in lens estimates.
 - **Zoom and changing focal lengths:** disable Shared Lens to estimate each selected frame independently.
 - **Controls and results:** known values, native Blender presets, JSON/CSV export, and JSON import.
@@ -43,7 +44,7 @@ Camera parameters are AI estimates and may differ from the actual camera. Review
 Quickly create approximate scene geometry for blocking and projection from estimated depth. Start from one image/frame and a scene camera, or combine multiple views with a tracked camera.
 
 - **Inputs:** native **Image / Movie Clip** datablocks, still images, numbered sequences, and movies; start frame and offset support; camera background import.
-- **Clip distortion correction:** MovieClip inputs use supported lens distortion settings from the clip's tracking camera for rectification. Image inputs are assumed to be already undistorted.
+- **Clip distortion correction:** MovieClip inputs use Blender's native correction for all four Clip Editor lens models, including Brown and Nuke anamorphic coefficients (square-pixel footage required). Image inputs are assumed to be already undistorted.
 - **Depth sources:** **DA3-BASE** by default, optional MoGe-2 for single images, or external Z-depth. Generate a mesh, a colored point cloud, or both.
 - **Multi-view fusion:** evaluated camera poses, image correspondence depth refinement, optional motion checks and exclusion masks, and hidden surface removal. Choose **Volume Fusion** or **Depth Grid (Fast)**.
 - **Simple defaults:** five automatic samples, Balanced quality, fused background, Volume Fusion, image refinement, and hidden surface removal. Optional **Include Start / End** preserves the sampling range endpoints.
@@ -99,7 +100,7 @@ Alternatively:
 
 ```sh
 blender --factory-startup --command extension build --source-dir camgeolab --output-dir dist
-blender --factory-startup --command extension validate dist/camgeolab-0.8.0.zip
+blender --factory-startup --command extension validate dist/camgeolab-0.8.1.zip
 ```
 
 The repository and release ZIP contain Extension source and documentation. Model weights, Python environments, footage, `.blend` samples, research artifacts, and processing caches are not included.

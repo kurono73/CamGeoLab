@@ -257,7 +257,7 @@ def calibrate(job):
                 warnings.append("Some uncertainty estimates are unavailable; displayed as N/A, never zero certainty")
             rows.append(row)
         del batch, result
-    document = {"schema_version": SCHEMA_VERSION, "addon_version": "0.8.0",
+    document = {"schema_version": SCHEMA_VERSION, "addon_version": "0.8.1",
                 "created_utc": datetime.now(timezone.utc).isoformat(), "source": job["source"],
                 "settings": {k: job.get(k) for k in ("camera_model", "sensor_width_mm", "shared_intrinsics",
                              "manual_focal_mm", "manual_pitch_deg", "manual_roll_deg", "max_edge",

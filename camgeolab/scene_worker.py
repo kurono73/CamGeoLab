@@ -99,12 +99,10 @@ def setup(job):
         write_json(marker, expected)
 
 
-def prepare(job):
+def read_source(shot):
     import cv2
     import numpy as np
     from core import sequence_path
-    from scene_geometry import raw_pixels
-    shot = job['snapshot']
     source, entry = shot['source'], shot['entry']
     if source['type'] == 'MOVIE':
         capture = cv2.VideoCapture(source['path'])
@@ -124,6 +122,15 @@ def prepare(job):
         image = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
         if image is None:
             raise ValueError('Cannot read source image')
+    return image
+
+
+def prepare(job):
+    import cv2
+    import numpy as np
+    from scene_geometry import raw_pixels
+    shot=job['snapshot'];source=shot['source']
+    image=read_source(shot)
     if image.ndim == 2:
         image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
     if image.ndim != 3 or image.shape[2] not in (3, 4):

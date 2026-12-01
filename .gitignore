@@ -22,6 +22,8 @@
 !/tests/test_scene_views.py
 !/tests/test_scene_geometry.py
 !/tests/test_scene_refinement.py
+!/tests/blender_native_lens_masks.py
+!/tests/blender_presets_center.py
 __pycache__/
 *.py[cod]
 *.blend

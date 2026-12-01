@@ -61,6 +61,8 @@ Shared Lens is available for consistent lens settings; zoom footage remains supp
 
 All models also estimate focal length and pitch/roll unless supplied as known values. The optical center is fixed at the image center. Tangential and anamorphic coefficients are not estimated. Distortion controls and the calibration Undistorted toggle are disabled for Pinhole results; existing distortion/display state is preserved.
 
+GeoCalib does not estimate or compensate for an off-center optical center (principal point), including offsets already stored by a Clip tracking solve. Applying a calibration result (automatically or with **Apply Selected Result**) sets the Clip principal point and scene camera shift X/Y to 0 (image center), at the same stage as lens/distortion application. This applies to Pinhole too and is independent of the focal/distortion checkboxes. Estimation or result storage alone does not reset them; leave **Apply After Calibration** off to keep the existing center until you apply a result. Scene Reconstruction can independently read an existing off-center Clip lens and does not require Calibration.
+
 When distortion is applied, the target Clip Editor and matching camera background enable undistorted display. Automatic clip backgrounds use **Opacity 1.0**, **Depth Back**, and **Fit**. Unrelated camera backgrounds are not changed.
 
 **Shared Lens** uses common intrinsics across samples where supported. Known values are excluded from the estimates list. Missing uncertainty values display as N/A, JSON null, or an empty CSV cell. Uncertainty is not a measured error against ground truth. Square-pixel footage is required; convert anamorphic footage first.
@@ -77,7 +79,7 @@ Viewport overlays show horizon/up directions without exporting preview images. O
 
 **Export / Import** groups the destination, JSON/CSV options, automatic export, manual export, and **Import Results JSON**. JSON preserves source/frame mapping, solve settings, conventions, and frame results. Import requires matching source conditions. CSV uses UTF-8 with BOM. Without an explicit destination, the saved blend's folder is used; an unsaved blend needs an absolute path. Matching output filenames are overwritten.
 
-STMaps, undistorted image sequences, and preview PNG export are not provided. Calibration presets use Blender's native preset menu. They store workflow/display settings, not input files, output paths, cameras, or results.
+STMaps, undistorted image sequences, and preview PNG export are not provided. Calibration presets use the native preset icon at the top right of the Calibration panel; open the popover to save, load or remove a preset. They store workflow/display settings, not input files, output paths, cameras, or results.
 
 ## Scene Reconstruction
 
@@ -85,7 +87,7 @@ STMaps, undistorted image sequences, and preview PNG export are not provided. Ca
 
 Open **3D Viewport → Sidebar (N) → CamGeoLab → Scene Reconstruction**.
 
-Start from one still image/frame to create geometry from a single depth map, or combine multiple views with a tracked camera. For MovieClip input, supported lens distortion is rectified using the clip's tracking settings before depth estimation and geometry creation. Image input is assumed to be already undistorted.
+Start from one still image/frame to create geometry from a single depth map, or combine multiple views with a tracked camera. For MovieClip input, images are rectified using Blender's native Movie Distortion correction before depth estimation and geometry creation. All four Clip Editor lens models are supported: Polynomial, Division, Nuke (including its anamorphic coefficients), and Brown. Square-pixel footage is still required. Image input is assumed to be already undistorted.
 
 The workflow is designed to produce approximate scene geometry quickly from predicted depth, useful for blocking, background guides, and projection. Geometric accuracy and fine detail are limited by the depth prediction and camera alignment. AI depth can be incorrect or inconsistent, so meshes and point clouds may differ from the real scene; dimensional accuracy and faithful fine-detail reconstruction are not guaranteed.
 
@@ -114,6 +116,8 @@ The common **Use Camera Background** button imports an existing background. For 
 Image and MovieClip results are stored separately. When a scene is copied, Blender may share the timing storage. **Make Timing Single User** is shown only when shared; it separates timing for the current scene while preserving the same image datablock.
 
 ### Camera and lens consistency
+
+Native correction maps are generated once per lens/source configuration in a separate background Blender process and cached under `scene_cache/native_lens/`. Image resampling uses these Blender-generated coordinates, rather than custom lens equations. Your scene compositor and render settings are not edited. Changing a Clip lens requires depth estimation again; changing only the mask requires fusion again.
 
 The default lens source is **Scene Camera**, evaluated with focal/shift animation. Movie Clip lens distortion is used for rectification. **Clip Lens** can supply intrinsics with the evaluated scene pose instead. A mismatch shows a warning and the explicit **Apply Clip Lens to Scene Camera** operation. It copies focal length, sensor width, and principal point; estimation itself does not change the camera.
 
@@ -144,7 +148,7 @@ External depth is positive **camera Z**, not ray distance, inverse depth, or a n
 
 MoGe quality uses levels 1/3/5. Profiles change resolution, sample count, and geometry density while preserving source, frame range, backend, lens, masks, and device. Inactive settings do not affect the displayed profile. Higher quality costs time/memory and does not guarantee greater accuracy.
 
-**Current Frame Only** switches to current-frame depth while retaining resolution. Selecting another quality profile restores the previous frame/source mode unless you changed it manually. Native user presets store reconstruction options and device, excluding input datablocks, file paths, concrete custom frame lists, cameras, masks, and caches.
+**Current Frame Only** switches to current-frame depth while retaining resolution. Selecting another quality profile restores the previous frame/source mode unless you changed it manually. The same native preset icon at the top right of Scene Reconstruction opens its separate preset list. Native user presets store reconstruction options and device, excluding input datablocks, file paths, concrete custom frame lists, cameras, masks, and caches.
 
 ### Meshes, point clouds, and projection
 
@@ -168,9 +172,12 @@ If image correspondences are insufficient, image refinement is skipped and origi
 
 Multi-view fusion can reject inconsistent depth observations and compare reliable bidirectional image flow against motion predicted by camera/depth. These are geometric/image consistency checks, not semantic moving-object recognition. Trusted observations in occluded regions can be kept when no view contradicts them; motion there remains unverified.
 
-For known moving subjects, choose **Exclusion Mask** in the collapsed mask panel, available in basic and Advanced mode. Select one numbered mask file, such as `person.1001.png`. Sequence numbers follow the actual input image number; if scene 103 uses input 1003, it uses `person.1003.png`. Movie masks use one-based decoded media frames including the input offset. ImageUser offset/cycling is reflected through the resolved input frame.
+For known moving subjects, open **Exclusion Mask** (available in basic and Advanced mode), then choose **Image** or **Movie Clip**:
 
-Disable **Image Sequence** to apply a selected mask to every view. A filename without a number is also fixed. White excludes observations by default; **Invert Exclusion Mask** excludes black instead. Masks use the red channel and must match original footage size/distortion. Missing masks stop fusion and preserve the previous result. Inversion happens before rectification and margin expansion; the default margin is two fusion pixels. Other views can recover background behind an excluded foreground. Mask edits reuse depth; neural inference need not rerun.
+- **Image:** use an already-undistorted mask. Still images reuse the same mask for every view; sequences/movies use native ImageUser start, offset, duration and cycling in **Image Settings**. Set these to match the reconstruction input's scene timing. No extra lens correction is applied to Image masks.
+- **Movie Clip:** use a mask in the original distorted footage coordinates. The mask Clip's own start frame, offset and tracking lens are used; Blender's native correction rectifies it. When the main input is a Movie Clip and its timing/lens differs, a warning and **Sync Mask from Input Clip** appear. This explicitly copies timing and lens parameters from input to mask, preserving tracks. Different image dimensions are warned separately and cannot be fixed by synchronization.
+
+Masks use the red channel and must match the original input dimensions. White excludes observations; **Invert Exclusion Mask** excludes black. Inversion precedes lens correction and margin expansion (default: two fusion pixels). Missing masks or out-of-range mask Clips stop fusion and preserve the previous result. Other views can recover background behind excluded foreground. Mask edits reuse depth; neural inference need not rerun.
 
 The separate Geometry **Mask Image** includes white pixels and excludes black, with its own threshold/inversion. For fusion it projects a reference-view region across the generated geometry and can affect occluded layers at the same screen position. It is not the same as per-view exclusion. Use a still at cached-depth dimensions. Direct rasterization of Blender Mask datablocks and automatic semantic masks are not provided.
 
@@ -222,7 +229,7 @@ CamGeoLab/
   runtime-moge/       # MoGe-2 Python environment
   runtime-scene-io/   # lightweight image/depth I/O fallback, if needed
   cache/              # decoded calibration images and neural fields
-  scene_cache/        # depth, rectified images, refinement and fusion
+  scene_cache/        # depth, native lens maps, rectified images, refinement and fusion
   scene_mesh_cache/   # mesh/point arrays and mesh masks
 ```
 

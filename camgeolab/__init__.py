@@ -524,7 +524,7 @@ class CAMGEOLAB_Settings(PropertyGroup):
     auto_apply: BoolProperty(name="Apply After Calibration", default=True,
                             description="Apply the first result to the tracking camera, scene camera and clip display after calibration")
     apply_lens: BoolProperty(name="Focal Length", default=True, description='Apply the estimated focal length and sensor width to the clip and scene camera; reset the principal point and camera shift to the image center')
-    apply_distortion: BoolProperty(name="Tracking Lens Distortion", default=True, description='Apply estimated distortion to the clip tracking camera and enable its undistorted display; unavailable for Pinhole')
+    apply_distortion: BoolProperty(name="Tracking Lens Distortion", default=True, description='Apply estimated distortion and enable undistorted display; reset the Clip principal point and scene camera shift to the image center; unavailable for Pinhole')
     apply_pose: BoolProperty(name="Pitch / Roll", default=True, description="Apply selected frame's gravity while preserving camera heading; no location or yaw estimation")
     setup_background: BoolProperty(name="Clip Background", default=True, description='Add or update the clip as a camera background with Fit framing, full opacity and back display; enable undistortion when distortion is applied')
     set_resolution: BoolProperty(name="Render Resolution", default=True, description='Set render dimensions to the source image size, with square pixels and 100 percent scale')
@@ -689,9 +689,9 @@ def enable_clip_undistorted(clip):
 
 def apply_result(context, clip, row, settings, camera_model):
     props = settings
-    if context.scene.camera and context.scene.camera.data.type!='PERSP' and (props.apply_lens or props.apply_pose or props.setup_background or props.apply_camera_position):
-        raise ValueError('A perspective scene camera is required')
     apply_distortion = uses_distortion(props, camera_model)
+    if context.scene.camera and context.scene.camera.data.type!='PERSP':
+        raise ValueError('A perspective scene camera is required')
     if (props.apply_pose or props.apply_camera_position) and context.scene.camera and any(not c.mute for c in context.scene.camera.constraints):
         raise ValueError("Camera has active constraints; disable Pitch / Roll and Set Camera Position or mute the constraints first")
     if props.apply_lens or apply_distortion:
@@ -710,15 +710,18 @@ def apply_result(context, clip, row, settings, camera_model):
         scene.camera = camera
     camera = scene.camera
     tracking = clip.tracking.camera
+    # Every applied GeoCalib result assumes a centered optical center, including
+    # Pinhole and application with focal/distortion options disabled.
+    tracking.principal_point = (0, 0)
+    if camera:
+        camera.data.shift_x = camera.data.shift_y = 0
     if props.apply_lens:
         tracking.sensor_width = row["sensor_width_mm"]
         tracking.focal_length_pixels = row["fx"]
-        tracking.principal_point = (0, 0)  # GeoCalib fixes the principal point at the image center.
         if camera:
             camera.data.sensor_fit = "HORIZONTAL"
             camera.data.sensor_width = row["sensor_width_mm"]
             camera.data.lens = row["focal_mm"]
-            camera.data.shift_x = camera.data.shift_y = 0
     if apply_distortion:
         if camera_model == "simple_divisional":
             tracking.distortion_model = "NUKE"
@@ -729,7 +732,6 @@ def apply_result(context, clip, row, settings, camera_model):
         else:
             tracking.distortion_model = "POLYNOMIAL"
             tracking.k1, tracking.k2, tracking.k3 = row["k1"], row["k2"], 0
-        tracking.principal_point = (0, 0)
         enable_clip_undistorted(clip)
     if camera and props.apply_pose:
         loc, _rot, scale = camera.matrix_world.decompose()
@@ -799,7 +801,7 @@ class CAMGEOLAB_OT_import(Operator, ImportHelper):
 
 
 class CAMGEOLAB_OT_apply(Operator):
-    bl_description = 'Apply the selected calibration result using the enabled Apply Options'
+    bl_description = 'Apply the selected calibration result using Apply Options; always reset the Clip principal point and scene camera shift to the image center'
     bl_idname = "camgeolab.apply"
     bl_label = "Apply Selected Result"
     bl_options = {"REGISTER", "UNDO"}
@@ -978,6 +980,11 @@ class CAMGEOLAB_PT_main(Panel):
     bl_region_type = "TOOLS"
     bl_category = "CamGeoLab"
 
+    def draw_header_preset(self,context):
+        self.layout.enabled=_job is None and not scene_tools.busy()
+        self.layout.emboss='NONE'
+        self.layout.popover(panel='CAMGEOLAB_PT_presets',icon='PRESET',text='')
+
     def draw(self, context):
         self.layout.enabled = not scene_tools.busy()
         self.draw_workflow(context)
@@ -1027,7 +1034,6 @@ class CAMGEOLAB_PT_main(Panel):
             layout.operator("camgeolab.cancel", icon="CANCEL")
         controls = layout.column()
         controls.enabled = _job is None and not scene_tools.busy()
-        presets.draw(controls)
         box = controls.box()
         box.prop(props, "mode")
         if props.mode == "AUTO":

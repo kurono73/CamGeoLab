@@ -21,7 +21,7 @@ from mathutils import Matrix, Vector
 from .core import source_index, sequence_path, write_json
 from .runtime_support import environment_python, stop_process_tree, identity
 from .scene_config import MOGE_COMMIT, MODEL, MODEL_REVISION, SCENE_SCHEMA, DA3_COMMIT, DA3_MODEL, DA3_REVISION, DA3_BUILD, DA3_SCHEMA, FUSION_SCHEMA
-from . import scene_tracks, scene_views, scene_inputs, task_logging
+from . import scene_tracks, scene_views, scene_inputs, scene_masks, scene_native_lens, task_logging
 from .scene_geometry import fit_bundle_scale, mesh_arrays, adaptive_mesh_arrays
 from .scene_surfaces import surface_mesh
 from .translations import text as tr
@@ -150,7 +150,7 @@ def lens_mismatch(context,clip):
     camera=context.scene.camera
     if not clip or not camera or clip.size[0]<=0 or clip.size[1]<=0:return False
     if camera.data.type!='PERSP':return True
-    tracking=main().overlay.tracking_parameters(clip)
+    tracking=scene_native_lens.tracking_parameters(clip)
     if tracking is None:return False
     deps=context.evaluated_depsgraph_get();evaluated=camera.evaluated_get(deps)
     w,h=clip.size;projection=evaluated.calc_matrix_camera(deps,x=w,y=h,scale_x=1,scale_y=1)
@@ -192,9 +192,7 @@ def snapshot(context):
     projection = evaluated.calc_matrix_camera(context.evaluated_depsgraph_get(), x=w, y=h, scale_x=1, scale_y=1)
     scene_k = [projection[0][0]*w/2, projection[1][1]*h/2, (1-projection[0][2])*w/2, (1+projection[1][2])*h/2]
     tracking = (dict(model='polynomial',k=[0,0,0],f=scene_k[:2],c=scene_k[2:],half=max(w,h)/2)
-                if image_input else main().overlay.tracking_parameters(clip))
-    if tracking is None:
-        raise ValueError('Scene / Mesh supports Polynomial, Division and Nuke lenses')
+                if image_input else scene_native_lens.native_lens(clip,Path(bpy.path.abspath(main().preferences().runtime_path)).parent/'scene_cache'))
     lens = {key: value.tolist() if isinstance(value, np.ndarray) else value for key, value in tracking.items()}
     clip_k = [*lens['f'], *lens['c']]
     lens_source='SCENE' if image_input else props.lens_source
@@ -244,8 +242,8 @@ def fusion_settings(context):
     p=context.scene.camgeolab_scene
     return {'resolution':p.fusion_resolution,'tolerance':p.fusion_tolerance,'min_views':p.fusion_min_views,
             'reject':p.fusion_reject,'motion':p.fusion_motion,'motion_pixels':p.fusion_motion_pixels,
-            'confidence':p.fusion_confidence,'mask_pattern':bpy.path.abspath(p.fusion_mask_pattern) if p.fusion_mask_pattern else '',
-            'mask_sequence':p.fusion_mask_sequence,'mask_invert':p.fusion_mask_invert,
+            'confidence':p.fusion_confidence,'mask_input':scene_masks.settings(context,importlib.import_module(__name__)),
+            'mask_invert':p.fusion_mask_invert,
             'mask_margin':p.fusion_mask_margin,'expand':True,'keep_borders':p.fusion_keep_borders,'mode':'SURFACES'}
 
 
@@ -286,14 +284,14 @@ def cached_reference_data(clip):
 
 
 def fused_cache_data(context,data):
-    from .scene_fusion_worker import mask_signature,bundle_signature
+    from .scene_fusion_worker import bundle_signature
     document=current_clip(context).camgeolab_scene.fusion_result
     if not document:raise ValueError('Fuse the background first')
     fused=json.loads(document);info=fused['fusion']
     if info.get('schema')!=FUSION_SCHEMA or info['source_key']!=data['key'] or info['settings']!=fusion_settings(context) or fused['snapshot']!=data['snapshot']:
         raise ValueError('Fusion inputs changed; fuse the background again')
     if info.get('bundle_stamp')!=bundle_signature(data):raise ValueError('Depth cache changed; fuse the background again')
-    if info['masks']!=mask_signature(info['settings']['mask_pattern'],data['views'],info['settings']['mask_sequence']):raise ValueError('Exclusion masks changed; run fusion again')
+    if info['masks']!=scene_masks.views(context,data['views'],info['settings']['mask_input']):raise ValueError('Exclusion masks changed; run fusion again')
     if not fusion_files_present(fused):raise ValueError('Depth cache is missing. Estimate or import depth again')
     return fused
 
@@ -579,10 +577,15 @@ class CAMGEOLAB_SceneSettings(PropertyGroup):
         description='Allowed image-flow disagreement in fusion image pixels; unreliable flow does not cast a motion vote')
     fusion_confidence: FloatProperty(name='Low Confidence (%)',default=5,min=0,max=50,
         description='Bottom confidence percentile requires agreement from multiple views rather than unconditional removal; zero disables confidence filtering')
-    fusion_mask_pattern: StringProperty(name='Exclusion Mask',subtype='FILE_PATH',
-        description='Choose an original-size mask image; sequence numbers follow the input image or decoded movie frame, including its offset; missing files stop fusion')
-    fusion_mask_sequence: BoolProperty(name='Image Sequence',default=True,
-        description='Replace the filename number with the input frame number; turn off to reuse the selected mask for every view')
+    fusion_mask_source: EnumProperty(name='Mask Input',items=[
+        ('IMAGE','Image','Use an undistorted mask with native ImageUser timing'),
+        ('CLIP','Movie Clip','Undistort a mask Clip with Blender using its own lens and timing')],default='IMAGE',
+        description='Choose an undistorted Image mask or a distorted Movie Clip mask')
+    fusion_mask_image: PointerProperty(name='Mask Image',type=bpy.types.Image,update=scene_masks.update_image,
+        description='Undistorted exclusion mask; white excludes pixels, with native sequence timing')
+    fusion_mask_settings: PointerProperty(type=bpy.types.Texture,options={'HIDDEN'})
+    fusion_mask_clip: PointerProperty(name='Mask Clip',type=bpy.types.MovieClip,
+        description='Distorted exclusion mask using native Clip timing and Blender lens correction')
     fusion_mask_invert: BoolProperty(name='Invert Exclusion Mask',default=False,
         description='Exclude black instead of white mask pixels; invert before distortion correction and margin expansion; reuse the depth cache')
     fusion_mask_margin: IntProperty(name='Exclusion Mask Margin',default=2,min=0,max=20,
@@ -896,7 +899,7 @@ class CAMGEOLAB_OT_scene_lens(Operator):
         if not clip or not camera or camera.data.type != 'PERSP':
             return {'CANCELLED'}
         w, h = clip.size
-        tracking = main().overlay.tracking_parameters(clip)
+        tracking = scene_native_lens.tracking_parameters(clip)
         if tracking is None or w <= 0 or h <= 0:
             return {'CANCELLED'}
         cam = camera.data
@@ -905,6 +908,39 @@ class CAMGEOLAB_OT_scene_lens(Operator):
         cam.lens = tracking['f'][0]*cam.sensor_width/w
         cam.shift_x = .5-tracking['c'][0]/w
         cam.shift_y = (tracking['c'][1]-h/2)/w
+        return {'FINISHED'}
+
+
+class CAMGEOLAB_OT_sync_mask_clip(Operator):
+    bl_idname='camgeolab.sync_mask_clip'
+    bl_label='Sync Mask from Input Clip'
+    bl_description='Copy input Clip timing and lens settings to the mask Clip without copying tracks'
+    bl_options={'REGISTER','UNDO'}
+
+    @classmethod
+    def poll(cls,context):
+        p=context.scene.camgeolab_scene
+        return bool(scene_idle() and p.source_type=='CLIP' and p.fusion_mask_source=='CLIP'
+                    and current_clip(context) and p.fusion_mask_clip and not p.fusion_mask_clip.library)
+
+    def execute(self,context):
+        scene_masks.synchronize(current_clip(context),context.scene.camgeolab_scene.fusion_mask_clip)
+        return {'FINISHED'}
+
+
+class CAMGEOLAB_OT_mask_timing_single_user(Operator):
+    bl_idname='camgeolab.mask_timing_single_user'
+    bl_label='Make Mask Timing Single User'
+    bl_description='Make exclusion mask ImageUser timing independent for this scene'
+    bl_options={'REGISTER','UNDO'}
+
+    @classmethod
+    def poll(cls,context):
+        value=context.scene.camgeolab_scene.fusion_mask_settings
+        return bool(scene_idle() and value and value.users>1)
+
+    def execute(self,context):
+        p=context.scene.camgeolab_scene;p.fusion_mask_settings=p.fusion_mask_settings.copy()
         return {'FINISHED'}
 
 
@@ -998,12 +1034,12 @@ class CAMGEOLAB_OT_scene_fuse(Operator):
     def execute(self,context):
         try:
             if busy() or main()._job:raise ValueError('A CamGeoLab task is already running')
-            from .scene_fusion_worker import mask_signature,bundle_signature
+            from .scene_fusion_worker import bundle_signature
             data,_matrix=fusion_base(context,validate_views=True)
             if not data.get('scene_units') or data.get('da3_mode')!='MULTI':
                 raise ValueError('Background fusion requires cached DA3 multi-view depth')
             settings=fusion_settings(context)
-            masks=mask_signature(settings['mask_pattern'],data['views'],settings['mask_sequence'])
+            masks=scene_masks.views(context,data['views'],settings['mask_input'])
             stamp=bundle_signature(data)
             key=fingerprint({'source':data['key'],'reference':data['snapshot'],'bundle_stamp':stamp,'settings':settings,'masks':masks,'schema':FUSION_SCHEMA})
             folder=Path(data['depth']).parent/'fusion'/key
@@ -1326,13 +1362,35 @@ def draw_scene_environment(layout,props):
 
 
 def draw_exclusion_mask(layout,props):
-    header,body=layout.panel('camgeolab_exclusion_mask',default_closed=not bool(props.fusion_mask_pattern))
-    header.label(text=tr('Exclusion Mask'),icon='IMAGE_DATA')
+    selected=props.fusion_mask_clip if props.fusion_mask_source=='CLIP' else props.fusion_mask_image
+    header,body=layout.panel('camgeolab_exclusion_mask',default_closed=not bool(selected))
+    header.label(text=tr('Exclusion Mask'))
     if body:
-        body.prop(props,'fusion_mask_pattern')
-        options=body.column();options.enabled=bool(props.fusion_mask_pattern)
-        options.prop(props,'fusion_mask_sequence')
-        options.label(text=tr('Mask frame numbers follow the input' if props.fusion_mask_sequence else 'Use the same mask for every view'))
+        body.row(align=True).prop(props,'fusion_mask_source',expand=True)
+        if props.fusion_mask_source=='IMAGE':
+            body.template_ID(props,'fusion_mask_image',open='image.open')
+            if selected and props.fusion_mask_settings:
+                body.label(text=tr('Use an undistorted mask'))
+                head,details=body.panel('camgeolab_mask_image_details',default_closed=True)
+                head.label(text=tr('Image Settings'))
+                if details:
+                    details.template_image(props,'fusion_mask_image',props.fusion_mask_settings.image_user,compact=True)
+                    if props.fusion_mask_settings.users>1:
+                        details.operator('camgeolab.mask_timing_single_user',icon='DUPLICATE')
+        else:
+            body.template_ID(props,'fusion_mask_clip',open='clip.open')
+            main_clip=current_clip(bpy.context) if props.source_type=='CLIP' else None
+            differences=scene_masks.differences(main_clip,selected)
+            for difference in differences:body.label(text=tr(difference),icon='ERROR')
+            if any('timing' in d or 'lens' in d for d in differences):
+                body.operator('camgeolab.sync_mask_clip',icon='FILE_REFRESH')
+            if selected:
+                head,details=body.panel('camgeolab_mask_clip_details',default_closed=True)
+                head.label(text=tr('Footage Details'))
+                if details:
+                    details.prop(selected,'frame_start');details.prop(selected,'frame_offset')
+                    details.label(text=tr('Edit lens settings in the Clip Editor'))
+        options=body.column();options.enabled=bool(selected)
         options.prop(props,'fusion_mask_invert')
         options.prop(props,'fusion_mask_margin')
 
@@ -1391,6 +1449,8 @@ class CAMGEOLAB_PT_scene(Panel):
     bl_category = 'CamGeoLab'
 
     def draw_header_preset(self,context):
+        self.layout.enabled=scene_idle()
+        self.layout.emboss='NONE'
         self.layout.popover(panel='CAMGEOLAB_PT_scene_presets',icon='PRESET',text='')
 
     def draw(self, context):
@@ -1639,7 +1699,7 @@ class CAMGEOLAB_PT_scene(Panel):
 
 
 CLASSES = (CAMGEOLAB_SceneResult, CAMGEOLAB_SceneSettings, CAMGEOLAB_OT_scene_source, CAMGEOLAB_OT_scene_background, CAMGEOLAB_OT_scene_image_single_user, CAMGEOLAB_OT_scene_setup, CAMGEOLAB_OT_scene_depth,
-           CAMGEOLAB_OT_scene_cancel, CAMGEOLAB_OT_scene_lens, CAMGEOLAB_OT_scene_cache, CAMGEOLAB_OT_scene_scale, CAMGEOLAB_OT_scene_refine, CAMGEOLAB_OT_scene_mesh,
+           CAMGEOLAB_OT_scene_cancel, CAMGEOLAB_OT_scene_lens, CAMGEOLAB_OT_sync_mask_clip, CAMGEOLAB_OT_mask_timing_single_user, CAMGEOLAB_OT_scene_cache, CAMGEOLAB_OT_scene_scale, CAMGEOLAB_OT_scene_refine, CAMGEOLAB_OT_scene_mesh,
            CAMGEOLAB_OT_scene_projection, CAMGEOLAB_OT_scene_fuse, CAMGEOLAB_PT_scene_source, CAMGEOLAB_PT_scene)
 
 

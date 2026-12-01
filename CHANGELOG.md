@@ -2,6 +2,14 @@
 
 **English** | [日本語](CHANGELOG.ja.md)
 
+## 0.8.1
+
+- Unified Calibration and Scene Reconstruction user presets as native header popovers; fixed reconstruction preset saving after the mask input change. Applying a calibration result always recenters the Clip principal point and scene camera shift, including Pinhole; estimation alone preserves them. Documented GeoCalib optical-center limitations.
+- Scene Reconstruction uses Blender-native lens correction, including Brown and all Nuke coefficients. Correction maps are cached and reused.
+- Exclusion masks now use native Image or Movie Clip inputs with their own sequence timing. Image masks are already undistorted; Clip masks receive Blender lens correction.
+- Show mask/input Clip timing and lens differences with explicit one-way synchronization; retain tracking data. Warn separately about dimension mismatches.
+- Windows native correction and mask timing checked on Blender 4.2.4, 4.3.1, 4.5.1, 5.2.0 and 5.3.0. AI model inference was not rerun for this update.
+
 ## 0.8.0 — Initial public release
 
 - Independent GeoCalib camera calibration and depth reconstruction workflows.

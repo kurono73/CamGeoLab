@@ -17,7 +17,7 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 
 ## ダウンロードと導入
 
-1. [Releases](https://github.com/kurono73/CamGeoLab/releases)から **[camgeolab-0.8.0.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.0/camgeolab-0.8.0.zip)** をダウンロードします。
+1. [Releases](https://github.com/kurono73/CamGeoLab/releases)から **[camgeolab-0.8.1.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.1/camgeolab-0.8.1.zip)** をダウンロードします。
 2. Blenderの **Preferences → Get Extensions → Install from Disk** からZIPを選択します。
 3. 初回は **Allow Online Access** を有効にし、工程・設定を選んでRun上部に出るインストール案内からパッケージを準備します。
 4. 準備後に **Run** で解析します。深度モデルの重みは初回の深度推定時に取得します。
@@ -31,6 +31,7 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 1枚の静止画・動画の1フレームから、GeoCalibで焦点距離・レンズ歪み・Pitch／Rollを推定します。
 
 - **入力**：**Movie Clip EditorのMovieClip**。静止画もMovieClipとして読み込み、推定した歪みをBlenderのクリップレンズと補正表示へ反映できます。Image／Movie Clipの入力切り替えはScene Reconstruction側の機能です。
+- **光学中心**：画像中央に固定され、GeoCalibでは中心ずれの推定・補正はできません。解析結果を適用すると、Pinholeを含めClipの主点とシーンカメラのシフトを0へ戻します。
 - **カメラモデル**：Pinhole／Simple Radial（初期値）／Radial／Simple Divisional。
 - **固定のレンズ設定**：**Shared Lens**（レンズを共有）オンで同一設定の複数フレームをまとめ、レンズ推定のばらつきを抑えます。
 - **ズーム・焦点距離が変わる素材**：共有をオフにして、選択フレームごとに独立推定します。
@@ -43,7 +44,7 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 推定深度を基に、シーンの下地やプロジェクション用の概形を素早く作成します。1枚の画像・1フレームとシーンカメラから開始でき、トラッキング済みカメラがあれば複数視点の融合も使えます。
 
 - **入力**：Blender標準の **Image／Movie Clip**。静止画・連番・動画、開始フレーム・オフセット、カメラ下絵からの取り込みに対応。
-- **Clipの歪み補正**：MovieClipのトラッキングレンズに設定された、対応する歪みモデルで補正します。Image入力は歪み補正済み素材を前提とします。
+- **Clipの歪み補正**：Blender標準のPolynomial／Division／Nuke（アナモフィック係数を含む）／Brownで補正。Image入力は補正済みとして扱います。正方形ピクセル素材が必要です。
 - **深度の取得**：初期値は **DA3-BASE**。単画像用のMoGe-2と外部Z深度も選択でき、メッシュ／色付き点群／両方を生成。
 - **複数視点の統合**：評価済みカメラ、画像対応による深度補正、移動物候補の検査、除外マスク、不可視面削除。Volume Fusion（ボリューム融合）とDepth Grid (Fast)（深度グリッド（高速））を切り替え可能。
 - **初期設定**：自動5フレーム・Balanced・統合背景・Volume Fusion。画像補正と不可視面削除もオン。自動取得では`Include Start / End`（開始・終了を含める）も選択可能。
@@ -99,7 +100,7 @@ Blenderのコマンドから直接ビルドする場合：
 
 ```sh
 blender --factory-startup --command extension build --source-dir camgeolab --output-dir dist
-blender --factory-startup --command extension validate dist/camgeolab-0.8.0.zip
+blender --factory-startup --command extension validate dist/camgeolab-0.8.1.zip
 ```
 
 リポジトリと配布ZIPに含まれるのはExtensionのソースとドキュメントです。モデル重み・Python環境・素材・サンプルblend・研究用データ・処理キャッシュは含めません。
