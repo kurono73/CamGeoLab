@@ -4,6 +4,8 @@
 
 CamGeoLab has two independent workflows: **camera calibration** and **scene reconstruction from depth**. Reconstruction can use a camera tracked in Blender or imported from another application; GeoCalib calibration is optional.
 
+Both workflows work from **a single still image or one video frame**. Single-frame reconstruction needs a scene camera, while multi-view fusion additionally needs translated camera poses. Calibration and inferred depth are AI predictions, so their outputs do not necessarily match the actual camera or scene.
+
 ## Installation and requirements
 
 Install `camgeolab-0.8.0.zip` from **Preferences → Get Extensions → Install from Disk**. This is a Blender 4.2+ Extension, with host compatibility tested on Windows x64 in 4.2.4, 4.3.1, 4.5.1, 5.2.0, and 5.3.0. Intermediate versions 4.4/5.0/5.1 and 5.4+ are untested. Linux x64 and macOS Apple Silicon support are experimental and have not been verified on those operating systems.
@@ -17,6 +19,8 @@ CamGeoLab uses Extension ID `camgeolab`. Disable the old GeoCalib VFX or single-
 ## Calibration
 
 Open **Movie Clip Editor → Toolbar (T) → CamGeoLab**.
+
+Calibration can estimate camera parameters from one still image or frame; multiple samples and a shared lens are optional. The estimated focal length, distortion, and pitch/roll may differ from the true values. Check the result against your footage and adjust it where necessary.
 
 1. Load a clip or choose **Image Folder** for independent images. Select automatic samples, the current frame, or a manual frame list/range.
 2. Choose a camera model and optional known focal length or pitch/roll. Configure application and export options before running.
@@ -58,6 +62,10 @@ STMaps, undistorted image sequences, and preview PNG export are not provided. Ca
 ## Scene Reconstruction
 
 Open **3D Viewport → Sidebar (N) → CamGeoLab → Scene Reconstruction**.
+
+Start from one still image/frame to create geometry from a single depth map, or combine multiple views with a tracked camera. For MovieClip input, supported lens distortion is rectified using the clip's tracking settings before depth estimation and geometry creation. Image input is assumed to be already undistorted.
+
+The workflow is designed to produce approximate scene geometry quickly from predicted depth, useful for blocking, background guides, and projection. Geometric accuracy and fine detail are limited by the depth prediction and camera alignment. AI depth can be incorrect or inconsistent, so meshes and point clouds may differ from the real scene; dimensional accuracy and faithful fine-detail reconstruction are not guaranteed.
 
 1. Prepare a perspective scene camera and choose **Image** or **Movie Clip**. For multi-view reconstruction, use a tracked camera with translation.
 2. Set the input timing, frame range, depth backend, quality, output type, masks, and optional projection before running.

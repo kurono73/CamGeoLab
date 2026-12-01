@@ -8,10 +8,12 @@ CamGeoLab is a free Blender Extension with two independent workflows:
 
 | Workflow | What it does | Location |
 | --- | --- | --- |
-| **Calibration** | Estimate focal length, radial lens distortion, and pitch/roll using GeoCalib | Movie Clip Editor → Toolbar (**T**) → CamGeoLab |
-| **Scene Reconstruction** | Estimate depth and create colored meshes or point clouds using an existing camera | 3D Viewport → Sidebar (**N**) → CamGeoLab |
+| **Calibration** | Estimate focal length, radial lens distortion, and pitch/roll with GeoCalib, starting from a single still image or video frame | Movie Clip Editor → Toolbar (**T**) → CamGeoLab |
+| **Scene Reconstruction** | Quickly create approximate colored meshes or point clouds from estimated depth, starting from a single image/frame and a scene camera | 3D Viewport → Sidebar (**N**) → CamGeoLab |
 
 You can start reconstruction directly from a tracked camera. Running calibration first is optional. Calibration estimates lens and orientation; it does not solve camera motion.
+
+Both workflows support a single still image or one frame of footage. A tracked camera with translation is needed for multi-view fusion; single-frame reconstruction only needs a scene camera.
 
 ## Download and install
 
@@ -24,9 +26,9 @@ Use the release ZIP for installation. GitHub's automatic **Source code (zip)** a
 
 ## Main features
 
-- **Calibration:** Pinhole, Simple Radial (default), Radial, and Simple Divisional models; shared lens settings, known values, native Blender presets, JSON/CSV export and JSON import.
+- **Calibration:** works from a single still image or frame, with optional multiple samples and shared lens settings. Pinhole, Simple Radial (default), Radial, and Simple Divisional models; known values, native Blender presets, JSON/CSV export and JSON import. Focal length, distortion, and orientation are AI estimates and may differ from the actual camera; review and adjust the results as needed.
 - **Inputs:** native **Image / Movie Clip** datablocks, still images, numbered sequences, and movies; start frame and offset support; camera background import.
-- **Reconstruction:** **DA3-BASE** by default; optional MoGe-2 for single images and external Z-depth input. Create a mesh, a point cloud, or both.
+- **Scene Reconstruction:** creates a mesh, a point cloud, or both from a single image/frame or multiple views. **DA3-BASE** is the default, with optional MoGe-2 and external Z-depth input. MovieClip inputs support lens distortion correction using the clip's tracking settings. Depth-based reconstruction is intended for fast, approximate scene geometry for blocking and projection; accuracy and fine detail are limited by estimated depth and camera alignment. AI predictions may produce incorrect shapes, missing regions, or overlapping surfaces.
 - **Multi-view fusion:** evaluated camera poses, image correspondence depth refinement, optional motion checks and exclusion masks, and hidden surface removal. Choose **Volume Fusion** or **Depth Grid (Fast)**.
 - **Simple defaults:** five automatic samples, Balanced quality, fused background, Volume Fusion, image refinement, and hidden surface removal. An optional **Include Start / End** checkbox preserves the sampling range endpoints.
 - **Scene outputs:** editable Blender mesh data, UVs, materials, and point attributes. Generated meshes receive an optional, unapplied **Decimate / Collapse / 0.5** modifier by default. Point size remains editable in the point display modifier.
