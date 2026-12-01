@@ -15,6 +15,14 @@ You can start reconstruction directly from a tracked camera. Running calibration
 
 Both workflows support a single still image or one frame of footage. A tracked camera with translation is needed for multi-view fusion; single-frame reconstruction only needs a scene camera.
 
+Typical uses include:
+
+- **Footage without camera information:** estimate an approximate field of view for locked-off shots, stock footage, or AI-generated images/video with Calibration, then use Scene Reconstruction to create single-frame guide geometry.
+- **Starting values for camera tracking:** estimate field of view and radial distortion before tracking, then use those approximate values as a starting point for the tracking application's Solve / Refine.
+- **Fast guide models from tracked cameras:** use an existing tracked camera and selected frames to create approximate meshes or point clouds for layout and projection, prioritizing processing speed.
+
+For AI-generated material, camera estimates and geometry are approximate visual guides; a physically consistent camera or scene may not exist.
+
 ## Download and install
 
 1. Download **[camgeolab-0.8.2.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.2/camgeolab-0.8.2.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).

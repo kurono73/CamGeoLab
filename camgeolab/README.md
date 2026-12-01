@@ -6,6 +6,14 @@ CamGeoLab has two independent workflows: **camera calibration** and **scene reco
 
 Both workflows work from **a single still image or one video frame**. Single-frame reconstruction needs a scene camera, while multi-view fusion additionally needs translated camera poses. Calibration and inferred depth are AI predictions, so their outputs do not necessarily match the actual camera or scene.
 
+Typical uses include:
+
+- **Footage without camera information:** estimate an approximate field of view for locked-off shots, stock footage, or AI-generated images/video with Calibration, then use Scene Reconstruction to create single-frame guide geometry.
+- **Starting values for camera tracking:** estimate field of view and radial distortion before tracking, then use those approximate values as a starting point for the tracking application's Solve / Refine.
+- **Fast guide models from tracked cameras:** use an existing tracked camera and selected frames to create approximate meshes or point clouds for layout and projection, prioritizing processing speed.
+
+For AI-generated material, camera estimates and geometry are approximate visual guides; a physically consistent camera or scene may not exist.
+
 ## Reading this guide
 
 - [Installation and requirements](#installation-and-requirements)
