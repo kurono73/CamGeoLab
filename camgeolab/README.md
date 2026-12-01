@@ -6,6 +6,13 @@ CamGeoLab has two independent workflows: **camera calibration** and **scene reco
 
 Both workflows work from **a single still image or one video frame**. Single-frame reconstruction needs a scene camera, while multi-view fusion additionally needs translated camera poses. Calibration and inferred depth are AI predictions, so their outputs do not necessarily match the actual camera or scene.
 
+## Reading this guide
+
+- [Installation and requirements](#installation-and-requirements)
+- [Calibration](#calibration): input, lens modes, models, results, and export
+- [Scene Reconstruction](#scene-reconstruction): input/camera, depth, geometry, fusion, and masks
+- [Shared settings and maintenance](#shared-settings-and-maintenance): packages, caches, timing, logs, and AI data locations
+
 ## Installation and requirements
 
 Install `camgeolab-0.8.0.zip` from **Preferences → Get Extensions → Install from Disk**. This is a Blender 4.2+ Extension, with host compatibility tested on Windows x64 in 4.2.4, 4.3.1, 4.5.1, 5.2.0, and 5.3.0. Intermediate versions 4.4/5.0/5.1 and 5.4+ are untested. Linux x64 and macOS Apple Silicon support are experimental and have not been verified on those operating systems.
@@ -17,6 +24,8 @@ Python and Git do not need to be installed separately. Package setup uses Blende
 CamGeoLab uses Extension ID `camgeolab`. Disable the old GeoCalib VFX or single-file add-on if installed. There is no old-preset or old-settings migration.
 
 ## Calibration
+
+### Purpose and input
 
 Open **Movie Clip Editor → Toolbar (T) → CamGeoLab**.
 
@@ -30,6 +39,8 @@ Switch **Shared Lens** according to the footage:
 - **Off — independent per-frame estimates:** estimate each selected frame separately for zoom shots, changing focal lengths, or images captured with different lenses. This does not constrain the frames to a common lens value or temporally smooth their estimates.
 
 Shared Lens is available for consistent lens settings; zoom footage remains supported through independent estimation. Both modes use AI estimates and do not guarantee correct values.
+
+### Basic workflow
 
 1. Load a still image, sequence, or movie as a **MovieClip in the Movie Clip Editor**. Select automatic samples, the current frame, or a manual frame list/range.
 2. Choose a camera model and optional known focal length or pitch/roll. Configure application and export options before running.
@@ -70,11 +81,15 @@ STMaps, undistorted image sequences, and preview PNG export are not provided. Ca
 
 ## Scene Reconstruction
 
+### Purpose and input
+
 Open **3D Viewport → Sidebar (N) → CamGeoLab → Scene Reconstruction**.
 
 Start from one still image/frame to create geometry from a single depth map, or combine multiple views with a tracked camera. For MovieClip input, supported lens distortion is rectified using the clip's tracking settings before depth estimation and geometry creation. Image input is assumed to be already undistorted.
 
 The workflow is designed to produce approximate scene geometry quickly from predicted depth, useful for blocking, background guides, and projection. Geometric accuracy and fine detail are limited by the depth prediction and camera alignment. AI depth can be incorrect or inconsistent, so meshes and point clouds may differ from the real scene; dimensional accuracy and faithful fine-detail reconstruction are not guaranteed.
+
+### Basic workflow
 
 1. Prepare a perspective scene camera and choose **Image** or **Movie Clip**. For multi-view reconstruction, use a tracked camera with translation.
 2. Set the input timing, frame range, depth backend, quality, output type, masks, and optional projection before running.
@@ -165,7 +180,11 @@ MovieClip single-view depth can use reliable reconstructed tracks for global sca
 
 Modes are Off, Global Scale, and Auto: Depth Alignment. Auto compares scale-only and scale-plus-offset fits, accepts an offset only when held-out anchors improve, and applies a weak edge-aware local correction when enough distributed anchors exist. Controls filter reprojection error/parallax and limit local strength. Diagnostics describe accepted anchors, exclusions, and the last refinement frame; anchor agreement is not whole-scene accuracy. Track refinement is disabled for Image input and is optional for pose-conditioned DA3.
 
-## Caches, processing time, and logs
+## Shared settings and maintenance
+
+This chapter applies to both workflows. Workflow-specific inputs and processing settings are covered in the dedicated chapters above.
+
+### Caches, processing time, and logs
 
 The common **Cache Storage** panel sits beside Environment in both workflows. It shows Calibration, Depth/Fusion, and Mesh/Point caches, plus a total. Updates are queued after a processing chain finishes; **Refresh Cache Size** also measures manually. Measurement runs in the background and does not block a new analysis, though many files increase disk I/O. Clearing blocks new processing until finished.
 
@@ -177,9 +196,9 @@ Results display **Total Processing Time** in seconds. A full run includes valida
 
 **Open Last Log** opens a unified activity log with UTC timestamps, Blender/OS, command and input settings, frame selection, cache usage, outputs, durations, and error tracebacks. Worker stdout/stderr is copied at completion, up to its last 1 MiB, with the original process-log path recorded. Cached/local geometry operations and cache actions are included. The activity log rotates at approximately 5 MiB; raw per-job logs are retained separately in Blender's extension user data.
 
-## Where AI data is stored
+### Where AI data is stored
 
-### Default data root
+#### Default data root
 
 | OS | Root |
 | --- | --- |
@@ -187,7 +206,7 @@ Results display **Total Processing Time** in seconds. A full run includes valida
 | macOS | `~/Library/Application Support/CamGeoLab/` |
 | Linux | `$XDG_DATA_HOME/CamGeoLab/` if set to an absolute path, otherwise `~/.local/share/CamGeoLab/` |
 
-### Folder layout
+#### Folder layout
 
 For Blender 5.3, the default layout is:
 
@@ -213,7 +232,7 @@ Change **Preferences → Add-ons → CamGeoLab → Dedicated Environment** to se
 
 **Clear Cache does not delete AI weights or Python environments.** Removing the Extension also leaves this external data. If no longer needed, remove the dedicated CamGeoLab data folder yourself after ensuring it is not in use. Logs live in Blender's extension user-data directory; use Open Last Log to find them.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Action |
 | --- | --- |
@@ -230,6 +249,6 @@ Change **Preferences → Add-ons → CamGeoLab → Dedicated Environment** to se
 
 Input images include PNG/JPEG/TIFF/BMP/EXR. Integer images are normalized to their full range; float EXR is treated as linear RGB, converted to sRGB and clipped for inference. Scene OCIO transforms are not applied to inference. Prepare display RGB first if another color space or exposure is required.
 
-## Licenses and development
+### Licenses and development
 
 The Extension is GPL-3.0-or-later; see [LICENSE](LICENSE). Upstream libraries/model weights are downloaded separately and retain their own licenses. The selected source commits and model revisions are pinned in `core.py` and `scene_config.py`. See the repository's [third-party notices](https://github.com/kurono73/CamGeoLab/blob/main/THIRD_PARTY_NOTICES.md) and [portable test instructions](https://github.com/kurono73/CamGeoLab/tree/main/tests).

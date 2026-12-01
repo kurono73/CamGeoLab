@@ -8,8 +8,8 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 
 | 工程 | 機能 | 場所 |
 | --- | --- | --- |
-| **Calibration** | 1枚の静止画・1フレームから、GeoCalibで焦点距離・放射歪み・Pitch／Rollを推定 | Movie Clip Editor → 左Toolbar（**T**）→ CamGeoLab |
-| **Scene Reconstruction** | 1枚の画像・1フレームとシーンカメラから、推定深度を使って色付きメッシュ・点群の概形を素早く生成 | 3D View → Sidebar（**N**）→ CamGeoLab |
+| **Calibration**（キャリブレーション） | 1枚の静止画・1フレームから、GeoCalibで焦点距離・放射歪み・Pitch／Rollを推定 | Movie Clip Editor → 左Toolbar（**T**）→ CamGeoLab |
+| **Scene Reconstruction**（シーン再構成） | 1枚の画像・1フレームとシーンカメラから、推定深度を使って色付きメッシュ・点群の概形を素早く生成 | 3D View → Sidebar（**N**）→ CamGeoLab |
 
 トラッキング済みカメラから直接再構成を開始できます。先にCalibrationを実行する必要はありません。Calibrationはレンズと姿勢の推定であり、カメラの動きをトラッキングする機能ではありません。
 
@@ -32,7 +32,7 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 
 - **入力**：**Movie Clip EditorのMovieClip**。静止画もMovieClipとして読み込み、推定した歪みをBlenderのクリップレンズと補正表示へ反映できます。Image／Movie Clipの入力切り替えはScene Reconstruction側の機能です。
 - **カメラモデル**：Pinhole／Simple Radial（初期値）／Radial／Simple Divisional。
-- **固定のレンズ設定**：**レンズ共有オン**で同一設定の複数フレームをまとめ、レンズ推定のばらつきを抑えます。
+- **固定のレンズ設定**：**Shared Lens**（レンズを共有）オンで同一設定の複数フレームをまとめ、レンズ推定のばらつきを抑えます。
 - **ズーム・焦点距離が変わる素材**：共有をオフにして、選択フレームごとに独立推定します。
 - **設定と結果**：既知の値の指定、Blender標準プリセット、JSON／CSV書き出しとJSON読み込み。
 
@@ -45,8 +45,8 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 - **入力**：Blender標準の **Image／Movie Clip**。静止画・連番・動画、開始フレーム・オフセット、カメラ下絵からの取り込みに対応。
 - **Clipの歪み補正**：MovieClipのトラッキングレンズに設定された、対応する歪みモデルで補正します。Image入力は歪み補正済み素材を前提とします。
 - **深度の取得**：初期値は **DA3-BASE**。単画像用のMoGe-2と外部Z深度も選択でき、メッシュ／色付き点群／両方を生成。
-- **複数視点の統合**：評価済みカメラ、画像対応による深度補正、移動物候補の検査、除外マスク、不可視面削除。ボリューム融合と深度グリッド（高速）を切り替え可能。
-- **初期設定**：自動5フレーム・Balanced・統合背景・ボリューム融合。画像補正と不可視面削除もオン。自動取得では「開始・終了を含める」も選択可能。
+- **複数視点の統合**：評価済みカメラ、画像対応による深度補正、移動物候補の検査、除外マスク、不可視面削除。Volume Fusion（ボリューム融合）とDepth Grid (Fast)（深度グリッド（高速））を切り替え可能。
+- **初期設定**：自動5フレーム・Balanced・統合背景・Volume Fusion。画像補正と不可視面削除もオン。自動取得では`Include Start / End`（開始・終了を含める）も選択可能。
 - **生成物**：編集可能なメッシュ・UV・マテリアル・点属性。メッシュには初期値で未適用の **Decimate／Collapse／0.5** を追加。点群のサイズは生成後もモディファイアで調整可能。
 
 深度推定から概形を素早く作る用途を重視しており、形状や細部の精度は推定深度とカメラの整合に左右されます。AI推定のため、実際とは異なる形状・欠損・面の重複が生じる場合があります。
@@ -76,7 +76,7 @@ Blender **4.2以降**が必要で、このリリースの対象は4.2～5.3で�
 | macOS | `~/Library/Application Support/CamGeoLab/` |
 | Linux | `$XDG_DATA_HOME/CamGeoLab/`、未設定時は `~/.local/share/CamGeoLab/` |
 
-校正用GeoCalibの重みは **`models/hub/geocalib/`**、深度用は **`models/da3/`** と **`models/moge/`** に保存します。Python実行環境と処理キャッシュは、同じ保存先の別フォルダーです。Preferencesの **Dedicated Environment**（専用環境）で実行環境の位置を指定し、その隣にモデルとキャッシュを保存します。**「キャッシュをクリア」ではモデルと実行環境は削除しません。** Extensionを削除しても、取得したデータは自動削除されません。
+校正用GeoCalibの重みは **`models/hub/geocalib/`**、深度用は **`models/da3/`** と **`models/moge/`** に保存します。Python実行環境と処理キャッシュは、同じ保存先の別フォルダーです。Preferencesの **Dedicated Environment**（専用環境）（専用環境）で実行環境の位置を指定し、その隣にモデルとキャッシュを保存します。**`Clear Cache`（キャッシュをクリア）ではモデルと実行環境は削除しません。** Extensionを削除しても、取得したデータは自動削除されません。
 
 フォルダー構成、Blenderごとの実行環境名、保存先変更については[日本語ガイド](camgeolab/README.ja.md)を参照してください。
 
