@@ -22,6 +22,8 @@ Open **Movie Clip Editor → Toolbar (T) → CamGeoLab**.
 
 Calibration can estimate camera parameters from one still image or frame; multiple samples and a shared lens are optional. The estimated focal length, distortion, and pitch/roll may differ from the true values. Check the result against your footage and adjust it where necessary.
 
+For footage captured with the same lens, focal length, and other camera settings, processing multiple frames with **Shared Lens** helps reduce frame-to-frame variation in lens estimates by solving common intrinsics across the samples. Use frames whose lens settings remain consistent; zoom changes or different lenses should not be grouped into one shared-lens solve. This can improve consistency but does not guarantee correct values.
+
 1. Load a clip or choose **Image Folder** for independent images. Select automatic samples, the current frame, or a manual frame list/range.
 2. Choose a camera model and optional known focal length or pitch/roll. Configure application and export options before running.
 3. If the environment is missing, use **Setup / Download Models** above Run. This prepares the calibration environment and model weights first.
