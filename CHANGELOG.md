@@ -2,6 +2,10 @@
 
 **English** | [日本語](CHANGELOG.ja.md)
 
+## 0.8.2
+
+- Corrected the English/Japanese user guides and installation instructions; removed pre-publication migration instructions. Guide installation examples now refer to the latest release. Installation ZIPs omit user guides; documentation remains on GitHub. Added measured model/runtime sizes. No functional changes.
+
 ## 0.8.1
 
 - Unified Calibration and Scene Reconstruction user presets as native header popovers; fixed reconstruction preset saving after the mask input change. Applying a calibration result always recenters the Clip principal point and scene camera shift, including Pinhole; estimation alone preserves them. Documented GeoCalib optical-center limitations.

@@ -17,7 +17,7 @@ CamGeoLabは、独立した2つの工程を持つ無料のBlender Extensionで�
 
 ## ダウンロードと導入
 
-1. [Releases](https://github.com/kurono73/CamGeoLab/releases)から **[camgeolab-0.8.1.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.1/camgeolab-0.8.1.zip)** をダウンロードします。
+1. [Releases](https://github.com/kurono73/CamGeoLab/releases)から **[camgeolab-0.8.2.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.2/camgeolab-0.8.2.zip)** をダウンロードします。
 2. Blenderの **Preferences → Get Extensions → Install from Disk** からZIPを選択します。
 3. 初回は **Allow Online Access** を有効にし、工程・設定を選んでRun上部に出るインストール案内からパッケージを準備します。
 4. 準備後に **Run** で解析します。深度モデルの重みは初回の深度推定時に取得します。
@@ -69,6 +69,8 @@ Blender **4.2以降**が必要で、このリリースの対象は4.2～5.3で�
 
 ## 校正AI・深度AIのデータはどこに入る？
 
+導入後のモデル＋実行環境は、Windows／CUDA環境で **Calibration＋DA3＋メッシュ化が約11GB**、MoGe-2も含めると **約17GB** でした。モデル重みだけなら合計約1.2GBです。処理キャッシュと素材は別途必要です。機能別の内訳は[日本語ガイド](camgeolab/README.ja.md)を参照してください。
+
 既定のデータ保存先は以下です。
 
 | OS | 保存先 |
@@ -77,7 +79,7 @@ Blender **4.2以降**が必要で、このリリースの対象は4.2～5.3で�
 | macOS | `~/Library/Application Support/CamGeoLab/` |
 | Linux | `$XDG_DATA_HOME/CamGeoLab/`、未設定時は `~/.local/share/CamGeoLab/` |
 
-校正用GeoCalibの重みは **`models/hub/geocalib/`**、深度用は **`models/da3/`** と **`models/moge/`** に保存します。Python実行環境と処理キャッシュは、同じ保存先の別フォルダーです。Preferencesの **Dedicated Environment**（専用環境）（専用環境）で実行環境の位置を指定し、その隣にモデルとキャッシュを保存します。**`Clear Cache`（キャッシュをクリア）ではモデルと実行環境は削除しません。** Extensionを削除しても、取得したデータは自動削除されません。
+校正用GeoCalibの重みは **`models/hub/geocalib/`**、深度用は **`models/da3/`** と **`models/moge/`** に保存します。Python実行環境と処理キャッシュは、同じ保存先の別フォルダーです。Preferencesの **Dedicated Environment**（専用環境）で実行環境の位置を指定し、その隣にモデルとキャッシュを保存します。**`Clear Cache`（キャッシュをクリア）ではモデルと実行環境は削除しません。** Extensionを削除しても、取得したデータは自動削除されません。
 
 フォルダー構成、Blenderごとの実行環境名、保存先変更については[日本語ガイド](camgeolab/README.ja.md)を参照してください。
 
@@ -100,10 +102,10 @@ Blenderのコマンドから直接ビルドする場合：
 
 ```sh
 blender --factory-startup --command extension build --source-dir camgeolab --output-dir dist
-blender --factory-startup --command extension validate dist/camgeolab-0.8.1.zip
+blender --factory-startup --command extension validate dist/camgeolab-0.8.2.zip
 ```
 
-リポジトリと配布ZIPに含まれるのはExtensionのソースとドキュメントです。モデル重み・Python環境・素材・サンプルblend・研究用データ・処理キャッシュは含めません。
+ユーザーガイドはGitHubで公開します。配布ZIPにはExtensionのコード・Manifest・LICENSEを含み、ガイドは同梱しません。モデル重み・Python環境・素材・サンプルblend・研究用データ・処理キャッシュは含めません。
 
 ## ライセンス
 

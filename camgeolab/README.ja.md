@@ -1,4 +1,4 @@
-# CamGeoLab 0.8.0 — User guide
+# CamGeoLab — User guide
 
 [English](README.md) | **日本語**
 
@@ -22,7 +22,7 @@ CamGeoLabには独立した2つの機能があります。使う機能の章だ�
 
 ## 導入・対応環境
 
-Releasesの `camgeolab-0.8.0.zip` をPreferences → Get Extensions → Install from Diskから導入します。GitHubのSource code ZIPはインストール用ではありません。初回はAllow Online Accessを有効にし、使う機能の上部に出る案内からパッケージを準備してください。
+[Releases](https://github.com/kurono73/CamGeoLab/releases/latest)の最新版 `camgeolab-<version>.zip` をPreferences → Get Extensions → Install from Diskから導入します。GitHubのSource code ZIPはインストール用ではありません。初回はAllow Online Accessを有効にし、使う機能の上部に出る案内からパッケージを準備してください。
 
 - 対応対象：Blender 4.2～5.3。Windows x64は4.2.4／4.3.1／4.5.1／5.2.0／5.3.0で動作確認済みです。4.4／5.0／5.1も同じ実装の対象ですが実機未検証です。Linux x64とApple Silicon搭載macOSは実験対応で、Mac／Linuxの実機では未検証です。Manifestの最低バージョンは4.2で、5.4以降も未検証です。
 - Windows／LinuxはNVIDIA CUDAまたはCPU、macOSはCPU処理です。AMD／Intel GPUのGPU処理、Apple MPS、Intel Mac、Linux ARM、Windows ARMには対応していません。
@@ -81,9 +81,9 @@ GeoCalibには光学中心（主点）の推定・補正機能がなく、Clip�
 
 ### Framesとサンプル選択
 
-- Automatic Samples（取得枚数）は初期値5枚。Full Clip／Scene Range（範囲）／Custom Rangeから取得します。
+- Automatic Samples（自動サンプリング）ではSamples（取得枚数）が初期値5枚。Full Clip／Scene Range（シーン範囲）／Custom Rangeから取得します。
 - Avoid Poor Frames（低品質フレームを避ける）（初期値オン）は候補を多めに調べ、黒フレーム、低ディテール／ブレ、カット近傍の候補を避けながら時間範囲に分散して選びます。画像からのヒューリスティック評価であり、撮影内容の判定を保証するものではありません。
-- Current Frame／Timeline Markers／Custom Frames（対象フレーム）（例 `1, 10, 20-25`）／Image Folderも選べます。
+- Current Frame／Timeline Markers／Custom Frames（フレーム指定）（例 `1, 10, 20-25`）／Image Folderも選べます。
 - 不明なフレームや欠けた連番を別画像に置き換える処理はありません。
 
 ### Clip Editorの表示とOverlay
@@ -91,7 +91,7 @@ GeoCalibには光学中心（主点）の推定・補正機能がなく、Clip�
 Show Calibration Overlay（解析オーバーレイを表示）で、Clip Editor上に橙の地平線と緑の上方向ベクトルを表示します。色・透明度・線幅・ベクトル密度を調整できます。確認用画像の生成・書き出しはありません。サムネイルは元画像の小さなメモリ内データです。
 
 - Clip DisplayのRender Undistorted、またはCalibration内のUndistortedの切り替えに追従します。推定したレンズと、実際のClip Editorの補正モデルを参照して座標変換するため、結果適用前や補正設定が異なる場合もその表示へ合わせます。
-- 表示中フレームの結果だけを描画します。未計算フレームに別フレームの姿勢は流用しません。結果リストまたはサンプル候補リストの行を選択すると、そのフレームへ移動して画像とオーバーレイを更新します。結果の受け取りやデータ移行による内部選択の変更では、タイムラインを移動しません。
+- 表示中フレームの結果だけを描画します。未計算フレームに別フレームの姿勢は流用しません。結果リストの行を選択すると、そのフレームへ移動して画像とオーバーレイを更新します。内部処理によるリスト選択の変更では、タイムラインを移動しません。
 - Folderモードは結果リストの選択で画像をClip Editorに開きます。View Selected Image（選択した画像を表示）から再表示することもできます。Folder結果からシーンカメラへの適用は行いません。
 - Stabilized表示には対応していません。オンの場合は案内を表示してオーバーレイを停止します。補正表示はPolynomial／Division／Nukeに対応しています。その他のモデルでは案内を表示します。
 - Show Result Graph（結果グラフを表示）で焦点距離／Pitch／Rollのフレームごとのグラフを表示します。Shared Lensでは焦点距離が共通値になるため、ばらつきの指標として扱わないでください。
@@ -106,7 +106,7 @@ Show Calibration Overlay（解析オーバーレイを表示）で、Clip Editor
 
 Environmentの上にあるExport / Importに、出力先・JSON／CSV・Export After Calibration・Export Results・Import Results JSON（結果JSONを読み込む）をまとめています。結果がない状態でも自動書き出しの設定とJSON読み込みができます。
 
-Reuse Analysis Cache（解析キャッシュを再利用）は初期値オン。取得画像とニューラル推論結果を再利用し、幾何最適化は現在の設定で毎回実行します。日本語表記は`Reuse Analysis Cache`です。キャッシュがない部分や条件の合わない部分は自動で新規解析し、オフにすると新規解析します。`Recalculate Included Frames`はチェック済みの結果フレームを現在のパラメーターで再計算します。画像のパス・サイズ・更新日時・フレーム・解像度、処理画像の内容・重み・GeoCalib／PyTorchの版・デバイスを識別に使います。モデルの重みが異なるPinholeと歪み対応モデルは別の推論キャッシュです。新規推論の乱数シードは0に固定しています。
+Reuse Analysis Cache（解析キャッシュを再利用）は初期値オン。取得画像とニューラル推論結果を再利用し、幾何最適化は現在の設定で毎回実行します。キャッシュがない部分や条件の合わない部分は自動で新規解析し、オフにすると新規解析します。`Recalculate Included Frames`はチェック済みの結果フレームを現在のパラメーターで再計算します。画像のパス・サイズ・更新日時・フレーム・解像度、処理画像の内容・重み・GeoCalib／PyTorchの版・デバイスを識別に使います。モデルの重みが異なるPinholeと歪み対応モデルは別の推論キャッシュです。新規推論の乱数シードは0に固定しています。
 
 書き出しはJSON／CSVのみ。JSONは元ソース・フレーム対応・条件・座標定義・フレームごとの結果を保持し、Import Results JSONで再利用できます。CSVはUTF-8 BOM付きです。出力先未指定時は保存済み `.blend` と同じフォルダ。未保存なら絶対パスを指定してください。同名出力は上書きします。STMap・歪み補正画像・確認用PNGは出力しません。
 
@@ -404,6 +404,21 @@ Calibrationの結果欄とScene Reconstructionの処理結果表示に`Total Pro
 
 ### AIモデルと実行環境の保存先
 
+#### モデルと実行環境の参考容量
+
+モデル重みだけなら全バックエンドで合計約 **1.2GB** です。内訳はGeoCalibの2種類で約0.25GB、DA3-BASEが約0.55GB、MoGe-2が約0.42GB。実際には専用Python／PyTorch環境の容量が大きいため、以下は導入後の参考容量です。
+
+| 使用する機能 | 導入後のモデル＋実行環境 |
+| --- | ---: |
+| Calibrationのみ | 約5GB |
+| Scene Reconstruction：DA3＋メッシュ化 | 約6GB |
+| Calibration＋DA3＋メッシュ化 | 約11GB |
+| 上記すべて＋任意のMoGe-2 | 約17GB |
+
+Windows x64／Blender 5.3／CUDA環境での実測を丸めた参考値で、1GB＝10億バイトです。OS・CPU／CUDA版・パッケージの版によって変わります。選んだバックエンドだけを導入するため、MoGeを使わなければその分は不要です。
+
+処理キャッシュ・元素材・blendファイルの容量は別途必要で、解像度・サンプル数・実行回数に応じて増えます。モデルは共有しますが、複数のBlender／Python版に実行環境を作ると環境分が増えます。**Dedicated Environment（専用環境）** を別ドライブへ指定しても、pipのダウンロードキャッシュや一時展開はシステムドライブを使用する場合があるため、そちらにも空き容量を確保してください。
+
 既定のデータ保存先はWindowsが `%LOCALAPPDATA%\CamGeoLab\`（通常 `C:\Users\<ユーザー名>\AppData\Local\CamGeoLab\`）、macOSが `~/Library/Application Support/CamGeoLab/`、Linuxが絶対パスの `$XDG_DATA_HOME/CamGeoLab/`、未設定時は `~/.local/share/CamGeoLab/` です。
 
 | フォルダー | 内容 |
@@ -422,15 +437,9 @@ Calibrationの結果欄とScene Reconstructionの処理結果表示に`Total Pro
 
 上記の実行環境名はBlender 5.3の例です。他の版では `runtime-blender-4.2`、`runtime-blender-4.2-da3` のようにPython環境を分離します。モデルとキャッシュは選択した実行環境の隣に保存します。選んだ工程・モデルの環境だけを導入するため、すべてのフォルダーが作られるとは限りません。
 
-保存先はPreferences → Add-ons → CamGeoLabの「Dedicated Environment（専用環境）」（専用環境）で変更できます。例えば `D:\CamGeoLabData\runtime` を指定すると、モデルは `D:\CamGeoLabData\models`、キャッシュも同じ親フォルダーへ保存します。保存先を変更しても既存データを自動で移動・削除しません。環境は各PCで構築し、仮想環境フォルダーを別PC・別OSへコピーしないでください。
+保存先はPreferences → Add-ons → CamGeoLabの「Dedicated Environment（専用環境）」で変更できます。例えば `D:\CamGeoLabData\runtime` を指定すると、モデルは `D:\CamGeoLabData\models`、キャッシュも同じ親フォルダーへ保存します。保存先を変更しても既存データを自動で移動・削除しません。環境は各PCで構築し、仮想環境フォルダーを別PC・別OSへコピーしないでください。
 
 **`Clear Cache`（キャッシュをクリア）ではAI重みとPython実行環境を消しません。** Extensionの削除時も、この外部データは残ります。不要になった場合は使用中でないことを確認して専用のCamGeoLabデータフォルダーを手動で削除してください。ログはBlenderのExtensionユーザーデータ側にあり、`Open Last Log`から場所を確認できます。
-
-### 旧版からの切り替え
-
-0.8.0からAddon名を **CamGeoLab** に変更しました。キャリブレーションには引き続きGeoCalibモデルを使用します。
-Extension IDは `camgeolab`、既定の環境・キャッシュ保存先は `CamGeoLab` です。旧Addonの設定・プリセットの自動移行は行いません。
-領域のコピー・選択面からのマスク生成・Plane/Card生成・平坦化は削除しました。既存シーンで作成済みのオブジェクトはそのまま残ります。
 
 ### ライセンス・開発
 

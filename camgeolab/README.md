@@ -1,4 +1,4 @@
-# CamGeoLab 0.8.0 — User guide
+# CamGeoLab — User guide
 
 **English** | [日本語](README.ja.md)
 
@@ -15,13 +15,11 @@ Both workflows work from **a single still image or one video frame**. Single-fra
 
 ## Installation and requirements
 
-Install `camgeolab-0.8.0.zip` from **Preferences → Get Extensions → Install from Disk**. This is a Blender 4.2+ Extension, with host compatibility tested on Windows x64 in 4.2.4, 4.3.1, 4.5.1, 5.2.0, and 5.3.0. Intermediate versions 4.4/5.0/5.1 and 5.4+ are untested. Linux x64 and macOS Apple Silicon support are experimental and have not been verified on those operating systems.
+Install the latest `camgeolab-<version>.zip` from [Releases](https://github.com/kurono73/CamGeoLab/releases/latest) using **Preferences → Get Extensions → Install from Disk**. This is a Blender 4.2+ Extension, with host compatibility tested on Windows x64 in 4.2.4, 4.3.1, 4.5.1, 5.2.0, and 5.3.0. Intermediate versions 4.4/5.0/5.1 and 5.4+ are untested. Linux x64 and macOS Apple Silicon support are experimental and have not been verified on those operating systems.
 
 Windows/Linux inference supports NVIDIA CUDA or CPU. macOS uses CPU; Apple MPS, AMD/Intel GPU inference, Intel Macs, Windows ARM, and Linux ARM are unsupported. Linux may need OpenCV system libraries such as libGL/GLib. The pinned packages target glibc 2.28+ on Linux and macOS 13+ on Apple Silicon.
 
 Python and Git do not need to be installed separately. Package setup uses Blender's bundled Python to create isolated environments. It does not install libraries into Blender's Python or the system Python. Enable **Allow Online Access** for initial setup, repair, and model downloads. After setup and model download, compatible cached/offline inference can be used without network access.
-
-CamGeoLab uses Extension ID `camgeolab`. Disable the old GeoCalib VFX or single-file add-on if installed. There is no old-preset or old-settings migration.
 
 ## Calibration
 
@@ -204,6 +202,21 @@ Results display **Total Processing Time** in seconds. A full run includes valida
 **Open Last Log** opens a unified activity log with UTC timestamps, Blender/OS, command and input settings, frame selection, cache usage, outputs, durations, and error tracebacks. Worker stdout/stderr is copied at completion, up to its last 1 MiB, with the original process-log path recorded. Cached/local geometry operations and cache actions are included. The activity log rotates at approximately 5 MiB; raw per-job logs are retained separately in Blender's extension user data.
 
 ### Where AI data is stored
+
+#### Model and runtime sizes (reference)
+
+The model weights alone total about **1.2 GB** with all backends installed: GeoCalib (both weights) about 0.25 GB, DA3-BASE about 0.55 GB, and MoGe-2 about 0.42 GB. Dedicated Python/PyTorch environments account for most of the disk usage.
+
+| Selected workflows | Installed models + environments |
+| --- | ---: |
+| Calibration only | About 5 GB |
+| Scene Reconstruction: DA3 + mesh packages | About 6 GB |
+| Calibration + DA3 + mesh packages | About 11 GB |
+| All of the above + optional MoGe-2 | About 17 GB |
+
+These rounded estimates use a Windows x64 / Blender 5.3 / CUDA installation, with GB = 1 billion bytes. OS, CPU/CUDA packages and package versions change the totals. Only selected backends are installed; MoGe is optional.
+
+Processing caches, source footage and blend files are additional and grow with resolution, sample count and repeated runs. Models are shared, but installing environments for several Blender/Python versions increases runtime storage. Pip's download cache and temporary extraction may use the system drive even when **Dedicated Environment** points elsewhere, so leave free space there too.
 
 #### Default data root
 

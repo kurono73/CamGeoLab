@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "camgeolab"
-version = "0.8.1"
+version = "0.8.2"
 name = "CamGeoLab"
 tagline = "Camera calibration / Mesh and point cloud creation from images"
 maintainer = "Naoki Korematsu"
@@ -14,3 +14,6 @@ platforms = ["windows-x64", "linux-x64", "macos-arm64"]
 [permissions]
 files = "Read clips and depth maps, store results and inference caches"
 network = "Download inference dependencies and model weights"
+
+[build]
+paths_exclude_pattern = ["README.md", "README.ja.md"]

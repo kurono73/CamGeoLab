@@ -17,7 +17,7 @@ Both workflows support a single still image or one frame of footage. A tracked c
 
 ## Download and install
 
-1. Download **[camgeolab-0.8.1.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.1/camgeolab-0.8.1.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).
+1. Download **[camgeolab-0.8.2.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.2/camgeolab-0.8.2.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).
 2. In Blender, open **Preferences → Get Extensions → Install from Disk**, then select the ZIP.
 3. Enable **Allow Online Access** for the initial setup. Select the desired workflow and settings, then use the installation button shown above Run.
 4. After package setup completes, use **Run** to process your input. Depth model weights are downloaded on the first depth estimation.
@@ -69,6 +69,8 @@ Blender **4.2+** is required; this release targets 4.2–5.3. Intermediate versi
 
 ## Where are the AI models stored?
 
+Installed models and environments occupy roughly **11 GB** for Calibration + DA3 + mesh packages, or **17 GB** with optional MoGe-2, in the measured Windows CUDA setup. Model weights alone total about **1.2 GB**; processing caches and footage are additional. See the [size breakdown](camgeolab/README.md#model-and-runtime-sizes-reference).
+
 The default data root is:
 
 | OS | Data root |
@@ -100,10 +102,10 @@ Alternatively:
 
 ```sh
 blender --factory-startup --command extension build --source-dir camgeolab --output-dir dist
-blender --factory-startup --command extension validate dist/camgeolab-0.8.1.zip
+blender --factory-startup --command extension validate dist/camgeolab-0.8.2.zip
 ```
 
-The repository and release ZIP contain Extension source and documentation. Model weights, Python environments, footage, `.blend` samples, research artifacts, and processing caches are not included.
+The repository contains the user guides. The install ZIP contains the Extension code, manifest, and LICENSE; user guides are not bundled. Model weights, Python environments, footage, `.blend` samples, research artifacts, and processing caches are not included.
 
 ## License
 
