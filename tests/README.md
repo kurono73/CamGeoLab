@@ -10,6 +10,8 @@ python -m unittest discover -s tests -p "test_*.py"
 
 Published tests cover endpoint selection, exclusion-mask frame mapping, point sampling/color conversion, camera/frame conventions, depth-grid geometry, depth refinement, runtime setup failure handling, and conservative cache file deletion. A symlink test is skipped when the account cannot create symlinks. This portable suite does not run AI inference or replace Blender host/render/real-footage validation.
 
+Resource-limit tests additionally cover bounded volume grids, mesh/point sampling budgets, anchor distribution, GPU-OOM retry control, early support-count validation, and preservation of child-worker error messages.
+
 Windows host compatibility was separately checked during development on Blender 4.2.4, 4.3.1, 4.5.1, 5.2.0, and 5.3.0. Private footage, full development environments, sample blends, and the associated local research/evaluation scripts are not part of this public repository.
 
 The self-contained native lens/mask host check runs separately (requires Blender with Cycles):

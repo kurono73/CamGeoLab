@@ -25,7 +25,7 @@ AI生成素材では物理的に一貫したカメラやシーンが成立しな
 
 ## ダウンロードと導入
 
-1. [Releases](https://github.com/kurono73/CamGeoLab/releases)から **[camgeolab-0.8.2.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.2/camgeolab-0.8.2.zip)** をダウンロードします。
+1. [Releases](https://github.com/kurono73/CamGeoLab/releases)から **[camgeolab-0.8.3.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.3/camgeolab-0.8.3.zip)** をダウンロードします。
 2. Blenderの **Preferences → Get Extensions → Install from Disk** からZIPを選択します。
 3. 初回は **Allow Online Access** を有効にし、工程・設定を選んでRun上部に出るインストール案内からパッケージを準備します。
 4. 準備後に **Run** で解析します。深度モデルの重みは初回の深度推定時に取得します。
@@ -56,6 +56,7 @@ AI生成素材では物理的に一貫したカメラやシーンが成立しな
 - **深度の取得**：初期値は **DA3-BASE**。単画像用のMoGe-2と外部Z深度も選択でき、メッシュ／色付き点群／両方を生成。
 - **複数視点の統合**：評価済みカメラ、画像対応による深度補正、移動物候補の検査、除外マスク、不可視面削除。Volume Fusion（ボリューム融合）とDepth Grid (Fast)（深度グリッド（高速））を切り替え可能。
 - **初期設定**：自動5フレーム・Balanced・統合背景・Volume Fusion。画像補正と不可視面削除もオン。自動取得では`Include Start / End`（開始・終了を含める）も選択可能。
+- **処理量の自動調整**：視点とカメラ設定を保ってメッシュ・点群の密度を内部上限へ調整し、GPUメモリ不足時は低解像度で深度推定を再試行します。
 - **生成物**：編集可能なメッシュ・UV・マテリアル・点属性。メッシュには初期値で未適用の **Decimate／Collapse／0.5** を追加。点群のサイズは生成後もモディファイアで調整可能。
 
 深度推定から概形を素早く作る用途を重視しており、形状や細部の精度は推定深度とカメラの整合に左右されます。AI推定のため、実際とは異なる形状・欠損・面の重複が生じる場合があります。
@@ -110,7 +111,7 @@ Blenderのコマンドから直接ビルドする場合：
 
 ```sh
 blender --factory-startup --command extension build --source-dir camgeolab --output-dir dist
-blender --factory-startup --command extension validate dist/camgeolab-0.8.2.zip
+blender --factory-startup --command extension validate dist/camgeolab-0.8.3.zip
 ```
 
 ユーザーガイドはGitHubで公開します。配布ZIPにはExtensionのコード・Manifest・LICENSEを含み、ガイドは同梱しません。モデル重み・Python環境・素材・サンプルblend・研究用データ・処理キャッシュは含めません。

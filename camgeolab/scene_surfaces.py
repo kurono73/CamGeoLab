@@ -2,9 +2,11 @@
 import numpy as np
 try:
     from .scene_geometry import adaptive_mesh_arrays
+    from .scene_limits import VertexBudgetError,bounded_image_size,MAX_VERTICES
     from .scene_ownership import depth_normals,owned_samples,covered_face_count
 except ImportError:
     from scene_geometry import adaptive_mesh_arrays
+    from scene_limits import VertexBudgetError,bounded_image_size,MAX_VERTICES
     from scene_ownership import depth_normals,owned_samples,covered_face_count
 
 
@@ -28,6 +30,23 @@ def coverage_pyramid(depth,valid):
 
 def surface_mesh(depths, valid, intrinsics, extrinsics, reference, step=8, scale=1., edge_limit=.15,
                  tolerance=.05, mask=None, mask_intrinsics=None):
+    try:
+        return _surface_mesh(depths,valid,intrinsics,extrinsics,reference,step,scale,edge_limit,tolerance,mask,mask_intrinsics)
+    except VertexBudgetError:
+        n,h,w=depths.shape
+        if n*h*w<=MAX_VERTICES:raise
+    # Retry outside the exception scope so the failed mesh/traceback is freed.
+    nw,nh=bounded_image_size(w,h,n,MAX_VERTICES)
+    ys=np.floor(np.arange(nh)*h/nh).astype(int);xs=np.floor(np.arange(nw)*w/nw).astype(int)
+    resized=depths[:,ys[:,None],xs];good=valid[:,ys[:,None],xs]
+    ks=np.asarray(intrinsics).copy();ks[:,0,:]*=nw/w;ks[:,1,:]*=nh/h
+    output=_surface_mesh(resized,good,ks,extrinsics,reference,step,scale,edge_limit,tolerance,mask,mask_intrinsics)
+    output[-1]['grid_sampling']=dict(requested_size=[w,h],effective_size=[nw,nh],limited=True)
+    return output
+
+
+def _surface_mesh(depths, valid, intrinsics, extrinsics, reference, step=8, scale=1., edge_limit=.15,
+                  tolerance=.05, mask=None, mask_intrinsics=None):
     """Retain distinct layers; remove only faces covered by an earlier surface.
 
     Depth-image neighbors define topology. Correspondence/visibility in world
@@ -119,7 +138,7 @@ def surface_mesh(depths, valid, intrinsics, extrinsics, reference, step=8, scale
         vertices_all.append(points[used]*scale);uv_all.append(uv[used])
         faces_all.extend(remap[f].tolist() for f in kept_faces);face_views.extend([i]*len(kept_faces))
         offset+=len(used)
-        if offset>1000000:raise ValueError('Multi-view mesh exceeds one million vertices; reduce Fusion Long Edge or increase Mesh Pixel Step')
+        if offset>MAX_VERTICES:raise VertexBudgetError('Multi-view mesh exceeds one million vertices; reduce Fusion Long Edge or increase Mesh Pixel Step')
     report['retained_faces']=len(faces_all)
     return (np.concatenate(vertices_all) if vertices_all else np.empty((0,3)),
             np.concatenate(uv_all) if uv_all else np.empty((0,2)),faces_all,np.asarray(face_views,dtype='int32'),report)

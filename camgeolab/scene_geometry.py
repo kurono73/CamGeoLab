@@ -1,5 +1,7 @@
 """Numerical scene construction; independent of Blender and neural models."""
 import numpy as np
+try:from .scene_limits import VertexBudgetError
+except ImportError:from scene_limits import VertexBudgetError
 try:
     from .geometry import forward, inverse
 except ImportError:
@@ -19,6 +21,27 @@ def raw_pixels(pixels, lens):
             raise ValueError('Scene / Mesh does not support Nuke anamorphic coefficients')
         return inverse((pixels-c)/lens['half'], 'division', k[:2])*lens['half']+c
     return forward((pixels-c)/f, model, k)*f+c
+
+
+def limited_mesh_arrays(depth,valid,intrinsics,step=8,scale=1.,edge_limit=.15,adaptive=False):
+    try:from .scene_limits import bounded_image_size,MAX_VERTICES
+    except ImportError:from scene_limits import bounded_image_size,MAX_VERTICES
+    build=adaptive_mesh_arrays if adaptive else mesh_arrays
+    try:
+        arrays=build(depth,valid,intrinsics,step,scale,edge_limit)
+        if len(arrays[0])>MAX_VERTICES:raise VertexBudgetError('Mesh vertex limit exceeded')
+        return (*arrays,None)
+    except VertexBudgetError:
+        h,w=depth.shape
+        if h*w<=MAX_VERTICES:raise
+    arrays=None
+    nw,nh=bounded_image_size(w,h,1,MAX_VERTICES)
+    ys=np.floor(np.arange(nh)*h/nh).astype(int);xs=np.floor(np.arange(nw)*w/nw).astype(int)
+    k=np.asarray(intrinsics)*[nw/w,nh/h,nw/w,nh/h]
+    arrays=build(depth[ys[:,None],xs],valid[ys[:,None],xs],k,step,scale,edge_limit)
+    report=dict(method='GRID',retained_faces=len(arrays[2]),duplicate_faces=0,
+                grid_sampling=dict(requested_size=[w,h],effective_size=[nw,nh],limited=True))
+    return (*arrays,report)
 
 
 def mesh_arrays(depth, valid, intrinsics, step=8, scale=1., edge_limit=.15):
@@ -70,7 +93,7 @@ def adaptive_mesh_arrays(depth, valid, intrinsics, step=8, scale=1., edge_limit=
             continuous=edge_limit<=0 or tile.max()-tile.min()<=edge_limit*tile.min()
             if continuous:
                 leaves.append(corners);coordinates.update(corners)
-                if len(coordinates)>1000000:raise ValueError('Increase Mesh Pixel Step to stay below one million vertices')
+                if len(coordinates)>1000000:raise VertexBudgetError('Increase Mesh Pixel Step to stay below one million vertices')
                 continue
         if x1-x0==1 and y1-y0==1:
             triangle=tuple((x,y) for x,y in corners if valid[y,x])
@@ -78,12 +101,12 @@ def adaptive_mesh_arrays(depth, valid, intrinsics, step=8, scale=1., edge_limit=
                 z=np.array([depth[y,x] for x,y in triangle])
                 if edge_limit<=0 or z.max()-z.min()<=edge_limit*z.min():
                     leaves.append(triangle);coordinates.update(triangle)
-                    if len(coordinates)>1000000:raise ValueError('Increase Mesh Pixel Step to stay below one million vertices')
+                    if len(coordinates)>1000000:raise VertexBudgetError('Increase Mesh Pixel Step to stay below one million vertices')
             continue
         xx=[x0,x1] if x1-x0==1 else [x0,(x0+x1)//2,x1]
         yy=[y0,y1] if y1-y0==1 else [y0,(y0+y1)//2,y1]
         pending.extend((a,c,b,d) for a,b in zip(xx[:-1],xx[1:]) for c,d in zip(yy[:-1],yy[1:]))
-    if len(coordinates)>1000000:raise ValueError('Increase Mesh Pixel Step to stay below one million vertices')
+    if len(coordinates)>1000000:raise VertexBudgetError('Increase Mesh Pixel Step to stay below one million vertices')
     coordinates=sorted(coordinates,key=lambda p:(p[1],p[0]))
     index={p:i for i,p in enumerate(coordinates)}
     horizontal,vertical=defaultdict(list),defaultdict(list)

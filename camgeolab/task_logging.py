@@ -40,7 +40,7 @@ def complete(main,job,code,path):
 
 def result(main,action,data):
     summary={key:data[key] for key in ('ready','key','depth','texture','mesh','points','surfaces','width','height',
-             'valid_pixels','device','warning','report','runtime') if key in data}
+             'valid_pixels','device','warning','report','runtime','depth_sampling') if key in data}
     if 'results' in data:summary['result_frames']=[row.get('frame') for row in data['results']]
     if 'views' in data:summary['sample_frames']=[row['entry']['frame'] for row in data['views']]
     if 'fusion' in data:summary['fusion_report']=data['fusion'].get('report')

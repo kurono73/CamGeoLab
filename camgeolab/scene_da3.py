@@ -107,12 +107,21 @@ def infer(job, prepared, status):
     if device == 'cuda':
         torch.cuda.reset_peak_memory_stats()
     started = time.monotonic()
-    try:
-        prediction = model.inference(rgbs, extrinsics=poses, intrinsics=ks if poses is not None else None,
-                                     align_to_input_ext_scale=True, process_res=job['da3_resolution'],
-                                     process_res_method='upper_bound_resize', ref_view_strategy='first', export_dir=None)
-    except torch.cuda.OutOfMemoryError as exc:
-        raise ValueError('DA3 GPU memory is insufficient; reduce Sample Frames or Processing Resolution') from exc
+    from scene_limits import memory_retry
+    import gc
+    def predict(resolution):
+        torch.manual_seed(0)
+        return model.inference(rgbs,extrinsics=poses.copy() if poses is not None else None,
+                               intrinsics=ks.copy() if poses is not None else None,
+                               align_to_input_ext_scale=True,process_res=resolution,
+                               process_res_method='upper_bound_resize',ref_view_strategy='first',export_dir=None)
+    def cleanup():
+        gc.collect()
+        if device=='cuda':torch.cuda.empty_cache()
+    prediction,sampling=memory_retry(predict,job['da3_resolution'],224,lambda r:(r*.8//14)*14,
+        torch.cuda.OutOfMemoryError,cleanup,
+        lambda r:status(job,'GPU memory low; retrying depth at a lower resolution',.55))
+    sampling['kind']='DA3'
     target = job['target_view']
     h, w = rgbs[target].shape[:2]
     # Map the network's resized image grid back to the canonical prepared image.
@@ -132,7 +141,7 @@ def infer(job, prepared, status):
                 'view_intrinsics': ks.tolist(), 'confidence_available': confidence is not None,
                 'settings': {'max_edge': job['max_edge'], 'da3_resolution': job['da3_resolution'],
                              'da3_mode': job['da3_mode'], 'sample_frames': len(job['views'])},
-                'inference_seconds': time.monotonic()-started,
+                'depth_sampling':sampling,'inference_seconds': time.monotonic()-started,
                 'peak_vram_bytes': int(torch.cuda.max_memory_allocated()) if device == 'cuda' else 0}
     bundle = {'depth': depths, 'valid': np.stack([p[1] for p in prepared]) & np.isfinite(depths) & (depths > 0),
               'intrinsics': ks, 'frames': np.array([v['entry']['frame'] for v in job['views']])}

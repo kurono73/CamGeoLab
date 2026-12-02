@@ -5,8 +5,10 @@ import torch,torch.nn.functional as F
 from skimage.measure import marching_cubes
 try:
     from .scene_ownership import depth_normals
+    from .scene_volume_grid import volume_grid
 except ImportError:
     from scene_ownership import depth_normals
+    from scene_volume_grid import volume_grid
 
 def point_cloud(depths,valid,ks,poses,stride=2):
     """Oriented observations in world units; normals face the observing camera."""
@@ -30,7 +32,7 @@ def contract_points(points,center,scale,inverse=False):
 
 
 @torch.inference_mode()
-def extract(depth,valid,ks,poses,resolution=320,band=.05,mode='mean',soft=False,completion=False,sigma=0.,surface_center=False,projective_support=False,support_margin=0,depth_nearest=False,free_space_reject=False,device=None):
+def extract(depth,valid,ks,poses,resolution=320,band=.05,mode='mean',soft=False,completion=False,sigma=0.,surface_center=False,projective_support=False,support_margin=0,depth_nearest=False,free_space_reject=False,device=None,progress=None):
     torch.set_num_threads(4);start=time.monotonic();n,h,w=depth.shape
     device=device or ('cuda' if torch.cuda.is_available() else 'cpu')
     if device=='cuda':torch.cuda.reset_peak_memory_stats()
@@ -40,10 +42,10 @@ def extract(depth,valid,ks,poses,resolution=320,band=.05,mode='mean',soft=False,
     if surface_center:
         center=np.median(points,axis=0);scale=float(np.median(np.linalg.norm(points-center,axis=1)))
     warped=contract_points(points,center,scale)
-    lo=warped.min(0);hi=warped.max(0);spacing=np.max(hi-lo)/resolution
-    lo-=spacing*2;hi+=spacing*2;shape=np.ceil((hi-lo)/spacing).astype(int)+1
-    count=int(np.prod(shape))
-    if count>64000000:raise ValueError('Volume grid is too large; reduce Volume Resolution')
+    lo,spacing,shape,grid_info=volume_grid(warped.min(0),warped.max(0),resolution)
+    count=grid_info['voxel_count']
+    if grid_info['resolution_limited'] and progress:
+        progress('Volume resolution reduced to stay within the grid limit')
     field=np.ones(count,np.float32);support=np.zeros(count,bool)
     d=torch.as_tensor(depth,device=device);mask=torch.as_tensor(valid.astype(np.float32),device=device)
     k=torch.as_tensor(ks,device=device,dtype=torch.float32);e=torch.as_tensor(poses,device=device,dtype=torch.float32)
@@ -130,4 +132,5 @@ def extract(depth,valid,ks,poses,resolution=320,band=.05,mode='mean',soft=False,
     area=np.linalg.norm(np.cross(vertices[faces[:,1]]-vertices[faces[:,0]],vertices[faces[:,2]]-vertices[faces[:,0]]),axis=1)
     faces=faces[area>1e-12*scale*scale]
     info=dict(seconds=time.monotonic()-start,resolution=resolution,grid_shape=shape.tolist(),band=band,mode=mode,soft=soft,completion=completion,sigma=sigma,surface_center=surface_center,projective_support=projective_support,support_margin=support_margin,depth_sampling='nearest' if depth_nearest else 'bilinear',free_space_reject=free_space_reject,center=center.tolist(),scale=scale,vertices=len(vertices),triangles=len(faces),peak_vram_bytes=torch.cuda.max_memory_allocated() if device=='cuda' else 0)
+    info.update(grid_info)
     return vertices,faces.astype(np.int32),info

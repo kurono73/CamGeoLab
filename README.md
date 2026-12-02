@@ -25,7 +25,7 @@ For AI-generated material, camera estimates and geometry are approximate visual 
 
 ## Download and install
 
-1. Download **[camgeolab-0.8.2.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.2/camgeolab-0.8.2.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).
+1. Download **[camgeolab-0.8.3.zip](https://github.com/kurono73/CamGeoLab/releases/download/v0.8.3/camgeolab-0.8.3.zip)** from [Releases](https://github.com/kurono73/CamGeoLab/releases).
 2. In Blender, open **Preferences → Get Extensions → Install from Disk**, then select the ZIP.
 3. Enable **Allow Online Access** for the initial setup. Select the desired workflow and settings, then use the installation button shown above Run.
 4. After package setup completes, use **Run** to process your input. Depth model weights are downloaded on the first depth estimation.
@@ -56,6 +56,7 @@ Quickly create approximate scene geometry for blocking and projection from estim
 - **Depth sources:** **DA3-BASE** by default, optional MoGe-2 for single images, or external Z-depth. Generate a mesh, a colored point cloud, or both.
 - **Multi-view fusion:** evaluated camera poses, image correspondence depth refinement, optional motion checks and exclusion masks, and hidden surface removal. Choose **Volume Fusion** or **Depth Grid (Fast)**.
 - **Simple defaults:** five automatic samples, Balanced quality, fused background, Volume Fusion, image refinement, and hidden surface removal. Optional **Include Start / End** preserves the sampling range endpoints.
+- **Adaptive processing:** fit mesh/point density to internal limits and retry lower depth resolution after GPU memory exhaustion, retaining selected views and camera settings.
 - **Scene outputs:** editable meshes, UVs, materials, and point attributes. Meshes receive an optional, unapplied **Decimate / Collapse / 0.5** modifier by default. Point size remains editable in the point display modifier.
 
 This depth-based workflow prioritizes fast creation of approximate geometry. Accuracy and fine detail are limited by estimated depth and camera alignment. AI predictions may produce incorrect shapes, missing regions, or overlapping surfaces.
@@ -110,7 +111,7 @@ Alternatively:
 
 ```sh
 blender --factory-startup --command extension build --source-dir camgeolab --output-dir dist
-blender --factory-startup --command extension validate dist/camgeolab-0.8.2.zip
+blender --factory-startup --command extension validate dist/camgeolab-0.8.3.zip
 ```
 
 The repository contains the user guides. The install ZIP contains the Extension code, manifest, and LICENSE; user guides are not bundled. Model weights, Python environments, footage, `.blend` samples, research artifacts, and processing caches are not included.

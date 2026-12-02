@@ -22,8 +22,9 @@ from .core import source_index, sequence_path, write_json
 from .runtime_support import environment_python, stop_process_tree, identity
 from .scene_config import MOGE_COMMIT, MODEL, MODEL_REVISION, SCENE_SCHEMA, DA3_COMMIT, DA3_MODEL, DA3_REVISION, DA3_BUILD, DA3_SCHEMA, FUSION_SCHEMA
 from . import scene_tracks, scene_views, scene_inputs, scene_masks, scene_native_lens, task_logging
-from .scene_geometry import fit_bundle_scale, mesh_arrays, adaptive_mesh_arrays
+from .scene_geometry import fit_bundle_scale, mesh_arrays, adaptive_mesh_arrays,limited_mesh_arrays
 from .scene_surfaces import surface_mesh
+from .scene_limits import validate_support
 from .translations import text as tr
 
 _job = None
@@ -315,7 +316,7 @@ def load_depth(context, refine=False):
             raise ValueError('Mask image dimensions must match the cached depth')
         if image.source not in ('FILE', 'GENERATED'):
             raise ValueError('Use a still image as the mesh mask')
-        pixels = np.asarray(image.pixels[:], dtype='float32').reshape(data['height'], data['width'], image.channels)
+        pixels = image_pixels(image)
         included = pixels[::-1, :, 0] > props.mask_threshold
         valid &= ~included if props.invert_mask else included
     if refine and props.source_type=='IMAGE':
@@ -546,11 +547,11 @@ class CAMGEOLAB_SceneSettings(PropertyGroup):
         ('BOTH','Mesh and Point Cloud','Create separate mesh and point-cloud objects from the same depth data')],default='MESH',
         description='Choose which objects to create in the scene; reuse depth data when switching outputs')
     point_step: IntProperty(name='Point Pixel Step',default=4,min=1,max=128,
-        description='Sample one point at this pixel interval in each valid input depth image')
+        description='Target pixel spacing for points; distribute at most one million points across all views when the target is too dense')
     point_size: FloatProperty(name='Point Size',default=.5,min=.01,max=4,
         description='Point radius relative to the sampled pixel footprint; affects point-cloud display and rendering')
     volume_resolution: IntProperty(name='Volume Resolution',default=640,min=128,max=768,
-        description='Longest grid dimension in contracted world space; higher values retain detail and use more memory without rerunning depth inference')
+        description='Target longest grid dimension; automatically reduce grid density above 64 million voxels while preserving coverage and cached depth')
     volume_triangles: IntProperty(name='Target Triangles',default=400000,min=10000,max=1000000,
         description='Maximum target triangle count after volume extraction; simplification may produce fewer faces')
     image_refine: BoolProperty(name='Refine Depth from Images',default=True,
@@ -591,14 +592,14 @@ class CAMGEOLAB_SceneSettings(PropertyGroup):
     fusion_mask_margin: IntProperty(name='Exclusion Mask Margin',default=2,min=0,max=20,
         description='Expand per-frame exclusion masks by this many fusion pixels; background can be recovered from other unmasked views')
     da3_resolution: IntProperty(name='DA3 Processing Resolution', default=504, min=224, max=1008,
-        description='Network long-edge resolution; reduce this or the number of views if GPU memory is insufficient')
+        description='Target network long edge; retry lower resolutions after GPU memory exhaustion without removing views')
     da3_track_refine: BoolProperty(name='Refine DA3 with Tracks', default=False,
         description='Optionally apply track depth refinement after pose-conditioned DA3; disabled by default to preserve its shared scene scale')
     max_edge: IntProperty(name='Depth Long Edge', default=768, min=320, max=2048, description='Maximum image dimension for the cached depth grid and projection texture; DA3 network resolution is configured separately')
-    resolution: IntProperty(name='Depth Quality', default=3, min=0, max=9, description='MoGe inference resolution level; higher values require more time and memory')
+    resolution: IntProperty(name='Depth Quality', default=3, min=0, max=9, description='Target MoGe resolution level; retry lower levels after GPU memory exhaustion')
     reuse: BoolProperty(name='Reuse Depth Cache', default=True, description='Reuse depth only when the frame, source, lens and inference conditions match')
     depth_file: StringProperty(name='External Z Depth', subtype='FILE_PATH', description='Undistorted original-size Z-depth map: NPY, NPZ with a depth key, or float EXR; values must be positive')
-    step: IntProperty(name='Mesh Pixel Step', default=8, min=1, max=128, description='Sample depth at this pixel interval; changing mesh density does not rerun inference')
+    step: IntProperty(name='Mesh Pixel Step', default=8, min=1, max=128, description='Target mesh pixel spacing; reduce the depth grid density if the mesh exceeds one million vertices')
     hide_previous_results: BoolProperty(name='Hide Previous Results',default=True,
         description='Hide earlier generated geometry for the same input; keep previous objects available in the Outliner')
     scale: FloatProperty(name='Depth Scale', default=1, min=.000001, description='Positive depth scale in Blender units; changes geometry without modifying cached depth')
@@ -797,6 +798,9 @@ class CAMGEOLAB_OT_scene_depth(Operator):
                 views,poses=[shot],None
             props.track_refine = props.track_refine  # Persist the chosen mode in new files.
             da3_mode='SINGLE' if len(views)==1 else 'MULTI'
+            if da3 and self.build and props.mesh_source=='FUSED' and da3_mode=='MULTI':
+                count=min(props.frame_count,len(views)) if props.frame_mode=='AUTO' else len(views)
+                validate_support(props.fusion_min_views,count,props.fusion_reject)
             key_data = {'snapshot': shot, 'max_edge': props.max_edge, 'resolution': props.resolution,
                         'backend': 'external' if external else DA3_MODEL if da3 else MODEL,
                         'model_revision': None if external else DA3_REVISION if da3 else MODEL_REVISION, 'schema': SCENE_SCHEMA,
@@ -1039,6 +1043,7 @@ class CAMGEOLAB_OT_scene_fuse(Operator):
             if not data.get('scene_units') or data.get('da3_mode')!='MULTI':
                 raise ValueError('Background fusion requires cached DA3 multi-view depth')
             settings=fusion_settings(context)
+            validate_support(settings['min_views'],len(data['views']),settings['reject'])
             masks=scene_masks.views(context,data['views'],settings['mask_input'])
             stamp=bundle_signature(data)
             key=fingerprint({'source':data['key'],'reference':data['snapshot'],'bundle_stamp':stamp,'settings':settings,'masks':masks,'schema':FUSION_SCHEMA})
@@ -1088,7 +1093,7 @@ def mesh_request(context,data):
     if props.mask:
         if props.mask.source not in {'FILE','GENERATED'}:raise ValueError('Use a still image as the mesh mask')
         if tuple(props.mask.size)!=(data['width'],data['height']):raise ValueError('Mask image dimensions must match the cached depth')
-        pixels=np.asarray(props.mask.pixels[:],dtype=np.float32).reshape(data['height'],data['width'],props.mask.channels)
+        pixels=image_pixels(props.mask)
         mask=pixels[::-1,:,0]>props.mask_threshold
         if props.invert_mask:mask=~mask
         if not mask.any():raise ValueError('No mesh faces; check the mask and depth edge limit')
@@ -1104,12 +1109,18 @@ def mesh_request(context,data):
                 mask=str(mask_path) if mask is not None else None,online=bpy.app.online_access)
 
 
+def image_pixels(image):
+    values=np.empty(len(image.pixels),np.float32)
+    image.pixels.foreach_get(values)
+    return values.reshape(image.size[1],image.size[0],-1)
+
+
 def point_images(paths):
     from .scene_points import srgb_to_linear
     images=[]
     for path in paths:
         image=bpy.data.images.load(path,check_existing=True)
-        values=np.array(image.pixels[:],np.float32).reshape(image.size[1],image.size[0],image.channels)
+        values=image_pixels(image)
         rgb=values[::-1,:,:3].copy()
         images.append(srgb_to_linear(rgb) if image.colorspace_settings.name=='sRGB' else rgb)
     return images
@@ -1130,7 +1141,7 @@ class CAMGEOLAB_OT_scene_mesh(Operator):
         try:
             data, matrix = result(context,validate_views=True)
             props = context.scene.camgeolab_scene
-            face_views=None;surface_report=None;loop_uv=None;points=None
+            face_views=None;surface_report=None;loop_uv=None;points=None;point_report={}
             make_mesh=props.output_kind!='POINTS';make_points=props.output_kind!='MESH'
             if data.get('surfaces') and (props.mesh_method=='VOLUME' or props.grid_cleanup or not make_mesh):
                 request=mesh_request(context,data);cached=Path(request['result_dir'])/'result.json'
@@ -1148,6 +1159,7 @@ class CAMGEOLAB_OT_scene_mesh(Operator):
                     if make_points:
                         with np.load(document['points'],allow_pickle=False) as archive:points={k:archive[k].copy() for k in archive.files}
                     surface_report=document['report']
+                    point_report=surface_report.get('point_sampling',{})
                 else:
                     root=Path(bpy.path.abspath(main().preferences().runtime_path))
                     python=environment_python(root.with_name(root.name+'-da3'))
@@ -1160,7 +1172,7 @@ class CAMGEOLAB_OT_scene_mesh(Operator):
                 if props.mask:
                     if props.mask.source not in {'FILE','GENERATED'}:raise ValueError('Use a still image as the mesh mask')
                     if tuple(props.mask.size)!=(data['width'],data['height']):raise ValueError('Mask image dimensions must match the cached depth')
-                    pixels=np.asarray(props.mask.pixels[:],dtype='float32').reshape(data['height'],data['width'],props.mask.channels)
+                    pixels=image_pixels(props.mask)
                     mask=pixels[::-1,:,0]>props.mask_threshold
                     if props.invert_mask:mask=~mask
                 with np.load(data['surfaces'],allow_pickle=False) as archive:
@@ -1170,20 +1182,18 @@ class CAMGEOLAB_OT_scene_mesh(Operator):
                     if make_points:
                         from .scene_points import point_arrays
                         points=point_arrays(archive['depth'],archive['valid'],archive['intrinsics'],archive['extrinsics'],
-                            point_images(data['surface_textures']),data['target_view'],props.point_step,props.point_size,mask,data['intrinsics'])
+                            point_images(data['surface_textures']),data['target_view'],props.point_step,props.point_size,mask,data['intrinsics'],report=point_report)
                 props.refinement_info=json.dumps({'status':'DA3 uses the supplied scene camera scale','frame':data['snapshot']['entry']['frame']})
             else:
                 data, matrix, depth, valid = load_depth(context, refine=True)
-                if make_mesh and ((depth.shape[0]-1)//props.step+2)*((depth.shape[1]-1)//props.step+2) > 1000000:
-                    raise ValueError('Increase Mesh Pixel Step to stay below one million vertices')
                 if make_mesh:
-                    arrays=adaptive_mesh_arrays if data.get('fusion') else mesh_arrays
-                    vertices, uv, faces = arrays(depth, valid, data['intrinsics'], props.step, props.scale, props.edge_limit)
+                    vertices,uv,faces,surface_report=limited_mesh_arrays(depth,valid,data['intrinsics'],
+                        props.step,props.scale,props.edge_limit,adaptive=bool(data.get('fusion')))
                 if make_points:
                     from .scene_points import point_arrays
                     fx,fy,cx,cy=data['intrinsics'];k=np.array([[fx,0,cx],[0,fy,cy],[0,0,1.]])
                     points=point_arrays(depth[None],valid[None],k[None],np.eye(4)[None],point_images([data['texture']]),
-                                        step=props.point_step,radius=props.point_size)
+                                        step=props.point_step,radius=props.point_size,report=point_report)
             props.track_refine = props.track_refine
             if context.mode != 'OBJECT':
                 raise ValueError('Choose a mesh in Object Mode')
@@ -1226,6 +1236,7 @@ class CAMGEOLAB_OT_scene_mesh(Operator):
                                                    'surface_mesh':surface_report if make_mesh and created==mesh_object else None,
                                                    'output_kind':'MESH' if created==mesh_object else 'POINTS',
                                                    'point_count':len(points['positions']) if created==point_object else None,
+                                                   'point_sampling':point_report if created==point_object else None,
                                                    'view_frames': [v['entry']['frame'] for v in data.get('views', [])]})
             if props.hide_previous_results:
                 source=data['snapshot']['source']['path']
@@ -1350,6 +1361,36 @@ class CAMGEOLAB_PT_scene_source(Panel):
         self.layout.label(text=tr('Scene Reconstruction is in the 3D View CamGeoLab tab'))
 
 
+def draw_volume_resolution(layout,surface):
+    volume=surface.get('volume',{})
+    if volume.get('resolution_limited'):
+        layout.label(text=tr('Volume resolution: {requested} to {effective} (grid limit)').format(
+            requested=volume['requested_resolution'],effective=volume['effective_resolution']),icon='INFO')
+    grid=surface.get('grid_sampling',{})
+    if grid.get('limited'):
+        layout.label(text=tr('Grid resolution: {requested} to {effective} (vertex limit)').format(
+            requested=' × '.join(map(str,grid['requested_size'])),effective=' × '.join(map(str,grid['effective_size']))),icon='INFO')
+
+
+def draw_adaptive_details(layout,props,data):
+    if data:
+        sampling=data.get('depth_sampling',{})
+        if sampling.get('limited'):
+            label='DA3 resolution: {requested} to {effective}' if sampling.get('kind')=='DA3' else 'MoGe quality: {requested} to {effective}'
+            layout.label(text=tr(label).format(requested=sampling['requested'],effective=sampling['effective']),icon='INFO')
+    if props.target and props.target.get('camgeolab_scene'):
+        refinement=json.loads(props.target['camgeolab_scene']).get('refinement') or {}
+        sampling=refinement.get('anchor_sampling',{})
+        if sampling.get('limited'):
+            layout.label(text=tr('Track anchors: {requested} to {effective} (anchor limit)').format(
+                requested=sampling['available'],effective=sampling['selected']),icon='INFO')
+    if props.point_target and props.point_target.get('camgeolab_scene'):
+        sampling=json.loads(props.point_target['camgeolab_scene']).get('point_sampling') or {}
+        if sampling.get('limited'):
+            layout.label(text=tr('Points: {requested} to {effective} (point limit)').format(
+                requested=sampling['requested_points'],effective=sampling['points']),icon='INFO')
+
+
 def draw_scene_environment(layout,props):
     header,body=layout.panel('geocalib_depth_environment',default_closed=True)
     header.label(text=tr('Depth Environment'))
@@ -1433,12 +1474,15 @@ def draw_scene_compact(layout,context,props,planned_mode,data,ready):
     header.label(text=tr('Result Details'))
     if body:
         body.prop(props,'target')
+        draw_adaptive_details(body,props,data)
         if props.point_target and props.point_target!=props.target:body.prop(props,'point_target')
         if data:
             body.label(text=tr('Cached sample frames: {frames}').format(frames=', '.join(str(v['entry']['frame']) for v in data.get('views',[]))))
         if props.target and props.target.get('camgeolab_scene'):
             surface=json.loads(props.target['camgeolab_scene']).get('surface_mesh')
-            if surface:body.label(text=tr('Faces {kept}; duplicates removed {removed}').format(kept=surface['retained_faces'],removed=surface['duplicate_faces']))
+            if surface:
+                body.label(text=tr('Faces {kept}; duplicates removed {removed}').format(kept=surface['retained_faces'],removed=surface['duplicate_faces']))
+                draw_volume_resolution(body,surface)
     draw_scene_environment(layout,props)
 
 
@@ -1535,6 +1579,7 @@ class CAMGEOLAB_PT_scene(Panel):
                 data=cached_reference_data(clip) if props.mesh_source=='FUSED' else raw_result(context)[0]
                 ready,raw_ready=True,True
                 if props.advanced_mode:
+                    draw_adaptive_details(controls,props,data)
                     controls.label(text=f"{data['width']} × {data['height']}", icon='IMAGE_DATA')
                     controls.label(text=tr('Cached depth: {backend}').format(backend='DA3' if data.get('da3_mode') else 'External' if data['backend'] == 'external' else 'MoGe-2'))
                 if data.get('views') and props.advanced_mode:
@@ -1620,6 +1665,7 @@ class CAMGEOLAB_PT_scene(Panel):
                         surface=metadata.get('surface_mesh')
                         if surface and metadata.get('depth_key')==info['key']:
                             box.label(text=tr('Faces {kept}; duplicates removed {removed}').format(kept=surface['retained_faces'],removed=surface['duplicate_faces']))
+                            draw_volume_resolution(box,surface)
         box = controls.box()
         box.label(text=tr('Geometry'), icon='MESH_GRID')
         box.prop(props,'output_kind')

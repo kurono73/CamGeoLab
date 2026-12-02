@@ -195,7 +195,9 @@ def run(job):
             from quality import assess
             torch.set_num_threads(min(8,os.cpu_count() or 1))
             status(job,'Selecting sample frames',.2)
-            images=[torch.from_numpy(p[0].copy()).permute(2,0,1).float()/255 for p in prepared]
+            # Assess candidates one at a time; retaining every full-resolution
+            # float tensor multiplies RAM use before inference even starts.
+            images=(torch.from_numpy(p[0].copy()).permute(2,0,1).float()/255 for p in prepared)
             _candidates,indices=assess(images,[v['entry'] for v in all_views],job['sample_count'],job.get('include_endpoints',False))
         else:
             indices=list(range(len(prepared)))
@@ -246,8 +248,19 @@ def run(job):
         tensor = torch.from_numpy(rgb.copy()).permute(2, 0, 1).float().to(device)/255
         status(job, 'Estimating depth', .55)
         torch.manual_seed(0)
-        result = model.infer(tensor, fov_x=math.degrees(2*math.atan(w/(2*intrinsics[0]))),
-                             resolution_level=job['resolution'], use_fp16=device == 'cuda')
+        from scene_limits import memory_retry
+        import gc
+        def predict(level):
+            torch.manual_seed(0)
+            return model.infer(tensor,fov_x=math.degrees(2*math.atan(w/(2*intrinsics[0]))),
+                               resolution_level=level,use_fp16=device=='cuda')
+        def cleanup():
+            gc.collect()
+            if device=='cuda':torch.cuda.empty_cache()
+        result,sampling=memory_retry(predict,job['resolution'],0,lambda level:level-1,
+            torch.cuda.OutOfMemoryError,cleanup,
+            lambda level:status(job,'GPU memory low; retrying depth at a lower resolution',.55))
+        sampling['kind']='MOGE';metadata['depth_sampling']=sampling
         depth = result['depth'].detach().cpu().numpy()
         valid &= result['mask'].detach().cpu().numpy().astype(bool)
         if result.get('normal') is not None:

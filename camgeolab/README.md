@@ -140,7 +140,7 @@ Tracked-camera translation establishes shared scene scale for DA3 multi-view. It
 
 DA3 is pinned to **DA3-BASE**; switching to arbitrary checkpoints is not supported. One selected view uses single-image estimation. Two views are unsupported; multi-view requires at least three. Automatic, current, marker, and custom selection share calibration's frame selection logic. Manual lists accept `1, 10, 20-25`. Endpoint inclusion works with quality filtering. After estimation, the first accepted frame is selected; fusion may then switch to its internal reference frame. If you change frames during estimation, automatic geometry creation stops while retaining the computed depth.
 
-**Depth Long Edge** controls cached depth/texture size. **DA3 Processing Resolution** controls the network's internal size. If memory is insufficient, reduce processing resolution or sample count; the add-on does not silently change models. Track refinement is off by default for pose-conditioned DA3 to preserve shared scale.
+**Depth Long Edge** controls cached depth/texture size. **DA3 Processing Resolution** controls the network's internal size. GPU memory exhaustion during inference triggers lower-resolution retries; the add-on does not change models or remove views. Track refinement is off by default for pose-conditioned DA3 to preserve shared scale.
 
 External depth is positive **camera Z**, not ray distance, inverse depth, or a normalized preview. Use NPY, NPZ with a `depth` key, or float EXR at the original input dimensions. Non-finite/non-positive pixels are invalid. Depth Scale applies a positive multiplier in Blender units.
 
@@ -173,6 +173,14 @@ Point clouds are sampled directly from valid depth observations. They use an edi
 **Depth Grid (Fast)** preserves depth-image topology with lightweight overlap checks. Adjust pixel step and depth edge limit. Optional hidden surface removal is off by default and keeps original polygons/UVs when any sampled part of a face remains visible.
 
 If image correspondences are insufficient, image refinement is skipped and original depth is fused. It does not use MovieClip track points. Invisible regions and incorrect depth cannot be fully recovered. Faces visible from some input camera can still overlap; this is not complete surface reconstruction or guaranteed duplicate removal. Only input cameras participate in visibility protection.
+
+### Adaptive processing limits
+
+Resolution and density controls are targets. When a volume would exceed 64 million voxels, Volume Fusion increases voxel spacing while retaining its world-space coverage. Depth Grid reduces its working raster only if it exceeds one million vertices; point generation distributes at most one million points across all nonempty views. Source images, cached depth, camera poses and selected views are retained. Reduced density can soften small details.
+
+If DA3 runs out of GPU memory during inference, it retries at progressively lower network resolutions, down to 224. MoGe similarly retries lower quality levels, down to 0. The model, device, views and camera intrinsics are kept; inference still stops with a specific message if the minimum cannot fit. Automatic sample quality assessment streams candidate tensors instead of retaining all full-resolution float copies.
+
+Result Details shows requested/effective values after an adjustment. Compatible depth caches keep the effective setting used when they were created. Turn off **Reuse Depth Cache** to try the same target again after freeing GPU memory. Invalid combinations, such as **Minimum Supporting Views** exceeding the selected frame count, are checked before a full run; geometric rejection thresholds are not automatically relaxed. Track refinement samples up to 10,000 anchors using image coverage and track error, leaving the source tracks untouched.
 
 ### Motion checks and exclusion masks
 
@@ -268,7 +276,7 @@ Change **Preferences → Add-ons → CamGeoLab → Dedicated Environment** to se
 | Broken dependency environment | Calibration: Setup / Download Models. Depth: Repair Selected Depth Environment. Run does not automatically reinstall packages |
 | Stationary/rotation-only camera | Use a translated tracked camera or Current Frame Only |
 | Clip/scene lens mismatch | Review the lens source; explicitly import clip lens settings if appropriate |
-| Out of memory | Reduce sample count, depth/network resolution, volume resolution, or use Preview |
+| Out of memory after automatic retries | Close GPU applications, reduce sample count, or select CPU explicitly |
 | Incorrect shape/overlap | Verify camera poses/intrinsics/timing; compare mesh methods and depth refinement; add useful views/masks |
 | Cache missing after cleanup | Run again to regenerate it |
 | Network/certificate/proxy errors | Read the detailed log, fix network/proxy configuration, and retry setup |

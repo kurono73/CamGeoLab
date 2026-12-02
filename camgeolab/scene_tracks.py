@@ -7,9 +7,10 @@ import numpy as np
 from .geometry import display_projection
 from .scene_geometry import raw_pixels
 from .scene_refinement import refine_depth
+from .scene_limits import anchor_indices
 
 
-def collect_anchors(clip, tracking, reconstructed, data, max_error=3., min_angle=.5):
+def collect_anchors(clip, tracking, reconstructed, data, max_error=3., min_angle=.5,report=None):
     frame = data['snapshot']['entry']['frame']-clip.frame_start+1
     source = data['snapshot']['source']
     width, height = source['width'], source['height']
@@ -19,13 +20,16 @@ def collect_anchors(clip, tracking, reconstructed, data, max_error=3., min_angle
     fx, fy, cx, cy = data['snapshot']['intrinsics']
     output_fx,output_fy,output_cx,output_cy=data['intrinsics']
     sx, sy = output_fx/fx, output_fy/fy
-    rows = []
+    rows = [];candidates=[]
     for track in tracking.tracks:
         marker = track.markers.find_frame(frame=frame, exact=True)
         if not track.has_bundle or marker is None or marker.mute:
             continue
-        if len(rows) >= 10000:
-            raise ValueError('Use fewer than 10000 reconstructed anchors')
+        candidates.append((track,marker))
+    selected=anchor_indices([m.co for t,m in candidates],[t.average_error if t.weight>0 else np.inf for t,m in candidates])
+    if report is not None:report.update(available=len(candidates),selected=len(selected),limited=len(selected)<len(candidates))
+    for index in selected:
+        track,marker=candidates[index]
         point = inverse@np.r_[track.bundle, 1.]
         cv = point[:3]*[1, -1, -1]
         raw = np.array([marker.co[0]*width, (1-marker.co[1])*height])
@@ -76,7 +80,8 @@ def apply(context, data, matrix, depth, valid, tools):
     singular = np.linalg.svd(basis, compute_uv=False)
     if not np.allclose(singular, singular[0], rtol=1e-4) or singular[0] <= 1e-8:
         raise ValueError('Track refinement requires a uniformly scaled camera transform')
-    rows = collect_anchors(clip, tracking, reconstructed, data, props.track_max_error, props.track_min_angle)
+    anchor_sampling={}
+    rows = collect_anchors(clip, tracking, reconstructed, data, props.track_max_error, props.track_min_angle,report=anchor_sampling)
     eligible = [row for row in rows if not row['reason']]
     pixels = np.array([r['pixel'] for r in eligible]).reshape(-1, 2)
     z = np.array([r['z']*singular[0] for r in eligible])
@@ -84,7 +89,7 @@ def apply(context, data, matrix, depth, valid, tools):
     settings = {'mode': props.track_refine, 'strength': props.track_strength, 'limit': .2,
                 'max_error': props.track_max_error, 'min_angle': props.track_min_angle,
                 'alignment': props.track_alignment if props.track_refine == 'LOCAL' else 'SCALE'}
-    signature = {'schema': 3, 'depth': data['key'], 'rows': rows, 'settings': settings,
+    signature = {'schema': 4, 'depth': data['key'], 'rows': rows, 'settings': settings,
                  'camera_scale': float(singular[0]), 'mask': tools.hashlib.sha256(valid.tobytes()).hexdigest()}
     key = tools.fingerprint(signature)
     folder = Path(data['depth']).parent/'refinement'/key
@@ -102,7 +107,7 @@ def apply(context, data, matrix, depth, valid, tools):
             row['reason'] = reason
         rejected = Counter(r['reason'] for r in rows if r['reason'])
         info.update(frame=context.scene.frame_current, total=len(rows), rejected=dict(rejected),
-                    anchors=rows, settings=settings, key=key, depth_key=data['key'], camera_scale=float(singular[0]))
+                    anchors=rows,anchor_sampling=anchor_sampling,settings=settings,key=key,depth_key=data['key'],camera_scale=float(singular[0]))
         folder.mkdir(parents=True, exist_ok=True)
         # Only derived files are written; original NPZ and solve remain unchanged.
         temporary = folder/('depth.'+tools.uuid.uuid4().hex+'.tmp.npz')

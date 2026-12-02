@@ -9,7 +9,7 @@ except ImportError:
     from core import write_json
     from runtime_support import environment_python,setup_lock
 
-MESH_SCHEMA=2
+MESH_SCHEMA=3
 MESH_PACKAGES=('open3d==0.20.0','scikit-image==0.25.2')
 
 
@@ -122,12 +122,15 @@ def reconstruct(depth,valid,ks,poses,images,settings,progress=lambda message:Non
     device,warning=select_device(torch,settings.get('device','AUTO'))
     if warning:report['warning']=warning
     vertices,triangles,report['volume']=extract(depth,valid,ks,poses,resolution=settings['resolution'],band=.1,soft=True,device=device,
-        completion=True,sigma=1.,projective_support=True,support_margin=1,depth_nearest=True,free_space_reject=True)
+        completion=True,sigma=1.,projective_support=True,support_margin=1,depth_nearest=True,free_space_reject=True,progress=progress)
     progress('Simplifying the fused mesh')
     mesh=o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(vertices),o3d.utility.Vector3iVector(triangles))
     mesh=mesh.filter_smooth_taubin(number_of_iterations=3)
     if len(triangles)>settings['triangles']:mesh=mesh.simplify_quadric_decimation(settings['triangles'])
     mesh.remove_degenerate_triangles();mesh.remove_duplicated_triangles();mesh.remove_unreferenced_vertices()
+    if len(mesh.vertices)>1_000_000:
+        mesh=mesh.simplify_quadric_decimation(min(settings['triangles'],1_000_000//3))
+        mesh.remove_unreferenced_vertices();report['vertex_limited']=True
     vertices=np.asarray(mesh.vertices).copy();triangles=np.asarray(mesh.triangles).copy()
     _,indices=np.unique(np.sort(triangles,axis=1),axis=0,return_index=True);triangles=triangles[np.sort(indices)]
     before=len(triangles)
@@ -175,7 +178,14 @@ def run(job,status):
         python=mesh_environment(job,status)
         folder=Path(job['output']).parent;child=dict(job,mesh_child=True)
         path=folder/'mesh_job.json';write_json(path,child)
-        subprocess.run([str(python),str(Path(__file__).with_name('scene_worker.py')),str(path)],check=True,env=dict(os.environ,PYTHONUTF8='1'))
+        # The child writes a useful error to the same output JSON. Preserve it
+        # instead of replacing it with CalledProcessError's command string.
+        Path(job['output']).unlink(missing_ok=True)
+        completed=subprocess.run([str(python),str(Path(__file__).with_name('scene_worker.py')),str(path)],env=dict(os.environ,PYTHONUTF8='1'))
+        if completed.returncode:
+            try:error=json.loads(Path(job['output']).read_text(encoding='utf-8')).get('error')
+            except (OSError,ValueError):error=None
+            raise ValueError(error or f'Mesh worker exited with code {completed.returncode}; open the last log')
         return
     import cv2
     base=job['base'];settings=job['settings']
@@ -187,10 +197,11 @@ def run(job,status):
     if job.get('mask'):
         with np.load(job['mask'],allow_pickle=False) as a:mask=a['mask']
     folder=Path(job['result_dir']);folder.mkdir(parents=True,exist_ok=True)
+    point_report={}
     def save_points(d,good):
         from scene_points import point_arrays,srgb_to_linear
         colors=[srgb_to_linear(im[...,::-1]/255) for im in images]
-        arrays=point_arrays(d,good,ks,poses,colors,base['target_view'],settings['point_step'],settings['point_size'],mask,base['intrinsics'])
+        arrays=point_arrays(d,good,ks,poses,colors,base['target_view'],settings['point_step'],settings['point_size'],mask,base['intrinsics'],report=point_report)
         path=folder/(uuid.uuid4().hex+'-points.npz');np.savez_compressed(path,**arrays)
         return str(path)
     if output=='POINTS':
@@ -202,6 +213,7 @@ def run(job,status):
             if matches is not None and len(matches['i'])>=12:depth,info['refinement']=optimize(depth,valid,ks,poses,matches,joint=False,limit=.5)
         status(job,'Creating point cloud',.8)
         path=save_points(depth,valid)
+        info['point_sampling']=dict(point_report)
         write_json(job['output'],dict(key=job['key'],schema=MESH_SCHEMA,points=path,report=info))
         status(job,'Point cloud ready',1);return
     if settings.get('method')=='GRID':
@@ -214,12 +226,15 @@ def run(job,status):
         path=folder/(uuid.uuid4().hex+'-grid.npz')
         np.savez_compressed(path,vertices=v,uv=uv,face_sizes=np.array([len(f) for f in faces]),face_indices=np.concatenate(faces),face_views=owners)
         document=dict(key=job['key'],schema=MESH_SCHEMA,mesh=str(path),report=report)
-        if output=='BOTH':document['points']=save_points(depth,valid)
+        if output=='BOTH':
+            document['points']=save_points(depth,valid)
+            report['point_sampling']=dict(point_report)
         write_json(job['output'],document)
         status(job,'Mesh ready',1);return
     point_path=[]
     callback=(lambda d,good:point_path.append(save_points(d,good))) if output=='BOTH' else None
     v,t,owners,uv,report=reconstruct(depth,valid,ks,poses,images,settings,lambda message:status(job,message,.5),depth_ready=callback)
+    if point_path:report['point_sampling']=dict(point_report)
     # Convert world coordinates to the same reference-CV space as the grid mode.
     ref=poses[base['target_view']];v=v@ref[:3,:3].T+ref[:3,3]
     if job.get('mask'):

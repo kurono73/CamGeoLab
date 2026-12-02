@@ -2,6 +2,14 @@
 
 **English** | [日本語](CHANGELOG.ja.md)
 
+## 0.8.3
+
+- Fix Volume Fusion stopping when default resolution exceeds the voxel limit. Automatically fit the grid to the limit without cropping scene coverage.
+- Fit dense depth-grid meshes and point clouds to their vertex/point budgets; retain all selected views and report effective settings.
+- Retry DA3/MoGe inference at lower resolution after GPU memory exhaustion. Keep camera inputs, views, model and device; report failure if the minimum cannot fit.
+- Preserve the specific child mesh-worker error instead of replacing it with a generic subprocess failure. Validate impossible supporting-view settings before processing.
+- Reduce temporary RAM use in sample quality assessment and Blender image reads. Reuse existing depth when only mesh settings change.
+
 ## 0.8.2
 
 - Corrected the English/Japanese user guides and installation instructions; removed pre-publication migration instructions. Guide installation examples now refer to the latest release. Installation ZIPs omit user guides; documentation remains on GitHub. Added measured model/runtime sizes. No functional changes.
